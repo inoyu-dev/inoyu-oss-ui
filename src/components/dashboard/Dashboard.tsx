@@ -4,8 +4,7 @@ import RealtimeData from './RealtimeData';
 import { EventList } from '../events/EventList';
 
 /**
- * Open-source Dashboard — shows basic Unomi-native metrics only.
- * No custom storage, no AI, no advanced visualizations.
+ * Open-source home. Live Unomi counts, then the charts and the recent event list.
  */
 const Dashboard: React.FC = () => {
   const { t } = useTranslation('common');
@@ -30,17 +29,14 @@ const Dashboard: React.FC = () => {
   }
 
   return (
-    <div ref={dashboardRef} className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-4" data-testid="dashboard">
-      {/* Real-time metrics from Unomi */}
-      <div className="h-96" data-testid="dashboard-realtime-data">
+    <div ref={dashboardRef} className="flex flex-col gap-6 p-6" data-testid="dashboard">
+      <div data-testid="dashboard-realtime-data">
         <RealtimeData />
       </div>
-
-      {/* Recent events from Unomi */}
-      <div className="h-96">
+      <div className="min-h-80">
         <EventList
           condition={{ type: 'matchAllCondition' }}
-          limit={5}
+          limit={8}
           defaultRefreshInterval={30000}
         />
       </div>

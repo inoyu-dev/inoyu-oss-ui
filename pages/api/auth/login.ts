@@ -27,54 +27,66 @@ async function verifyAdminCredentials(email: string, password: string): Promise<
 }
 
 /**
- * Verify tenant user credentials
- * This validates the user against Unomi or a user database
- * Note: We use system credentials to verify the tenant exists, but don't store API keys in JWT
+ * Verify tenant user credentials against configured passwords (fail closed).
+ * TENANT_AUTH_USERS JSON: { "tenantId|email": "password", ... }
+ * Or TENANT_AUTH_PASSWORD as a shared secret for any existing tenant + email.
  */
-/* eslint-disable @typescript-eslint/no-unused-vars -- email/password reserved for future credential validation */
+function passwordMatchesConfigured(tenantId: string, email: string, password: string): boolean {
+  const usersRaw = process.env.TENANT_AUTH_USERS?.trim();
+  if (usersRaw) {
+    try {
+      const users = JSON.parse(usersRaw) as Record<string, string>;
+      const key = `${tenantId}|${email}`.toLowerCase();
+      const alt = `${tenantId}|${email}`;
+      const expected = users[key] ?? users[alt];
+      return typeof expected === 'string' && expected.length > 0 && expected === password;
+    } catch {
+      return false;
+    }
+  }
+  const shared = process.env.TENANT_AUTH_PASSWORD;
+  if (shared && shared.length > 0) {
+    return password === shared;
+  }
+  return false;
+}
+
 async function verifyTenantUserCredentials(
   tenantId: string,
   email: string,
   password: string
-): Promise<{ valid: boolean }> {
+): Promise<{ valid: boolean; message?: string }> {
+  if (!passwordMatchesConfigured(tenantId, email, password)) {
+    if (!process.env.TENANT_AUTH_USERS && !process.env.TENANT_AUTH_PASSWORD) {
+      return {
+        valid: false,
+        message:
+          'Tenant login is not configured. Set TENANT_AUTH_PASSWORD or TENANT_AUTH_USERS.',
+      };
+    }
+    return { valid: false };
+  }
+
   try {
     const config = getUnomiConfig();
-
-    // Use system credentials to verify the tenant exists
-    // The app has trusted system-level access to Unomi
-    const response = await axios.get(
-      `${config.baseUrl}/cxs/tenants/${tenantId}`,
-      {
-        auth: {
-          username: config.systemUser,
-          password: config.systemPassword,
-        },
-      }
-    );
+    const response = await axios.get(`${config.baseUrl}/cxs/tenants/${tenantId}`, {
+      auth: {
+        username: config.systemUser,
+        password: config.systemPassword,
+      },
+    });
 
     const tenant = response.data;
-
     if (!tenant || !tenant.tenantId) {
       return { valid: false };
     }
 
-    // TODO: Validate user credentials against tenant's user database
-    // For now, we'll accept any credentials if tenant exists
-    // In production, validate email/password against tenant users
-    // This could be:
-    // 1. Query Unomi for the user profile
-    // 2. Query a separate user database
-    // 3. Validate password (hashed)
-
-    // Note: We don't return API keys here - they will be fetched on-demand
-    // using system credentials when needed
     return { valid: true };
   } catch (error) {
     console.error('Error verifying tenant user credentials:', error);
     return { valid: false };
   }
 }
-/* eslint-enable @typescript-eslint/no-unused-vars */
 
 export default createHandler({
   methods: ['GET', 'POST'],
@@ -134,6 +146,8 @@ export default createHandler({
           tenantId,
         };
         isValid = true;
+      } else if (result.message) {
+        return res.status(503).json({ success: false, message: result.message });
       }
     } else {
       return res.status(400).json({ success: false, message: 'Invalid login type' });

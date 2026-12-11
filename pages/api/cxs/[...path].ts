@@ -29,7 +29,10 @@ export default createHandler({
     const deploymentType = (process.env.DEPLOYMENT_TYPE || DEFAULT_DEPLOYMENT_TYPE) as DeploymentType;
     const featureFlags = getDefaultFeatureFlags(deploymentType);
 
-    if (endpoint.includes('/groovy-actions') && !featureFlags.groovyActions) {
+    if (
+      (endpoint.includes('/groovy-actions') || endpoint.includes('/groovyActions')) &&
+      !featureFlags.groovyActions
+    ) {
       throw new APIError(403, 'Groovy Actions are not available in this deployment type');
     }
 
@@ -134,6 +137,11 @@ export default createHandler({
       }
 
       const errorData = axiosError.response?.data ?? { error: 'Internal server error' };
+      if (status === 401 || status === 403) {
+        console.warn(
+          `CXS ${method ?? 'GET'} ${endpoint} rejected (${status}) for tenant ${config.tenantId ?? 'none'}`
+        );
+      }
       return res.status(status).json(errorData);
     }
   }

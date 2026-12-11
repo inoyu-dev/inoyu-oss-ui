@@ -108,7 +108,7 @@ export default function GroovyActionEditor({
 
       // The catch-all proxy at /api/cxs/[...path].ts will handle forwarding to Unomi
       // Note: The catch-all proxy may need updates to properly handle multipart/form-data
-      await axios.post('/api/cxs/groovy-actions', formData, {
+      await axios.post('/api/cxs/groovyActions', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },

@@ -10,6 +10,10 @@ import { Save, X } from 'lucide-react';
 import { UnomiUserList } from '@/services/client/UnomiClientService';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '@/contexts/AuthContext';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
 interface UserListBuilderProps {
   userList?: UnomiUserList | null;
@@ -20,31 +24,45 @@ interface UserListBuilderProps {
 
 export default function UserListBuilder({ userList, isOpen, onClose, onSave }: UserListBuilderProps) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [enabled, setEnabled] = useState(true);
-  const [scope, setScope] = useState('systemscope');
+  const [scope, setScope] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const resolved =
+      resolveFormEntityScope({
+        existingScope: userList?.scope || userList?.metadata?.scope,
+        userTenantId: user?.tenantId,
+      }) || '';
     if (userList) {
       setName(userList.metadata.name || '');
       setDescription(userList.metadata.description || '');
       setEnabled(userList.metadata.enabled ?? true);
-      setScope(userList.scope || 'systemscope');
+      setScope(resolved);
     } else {
       setName('');
       setDescription('');
       setEnabled(true);
-      setScope('systemscope');
+      setScope(resolved);
     }
-  }, [userList, isOpen]);
+  }, [userList, isOpen, user?.tenantId]);
 
   const handleSave = async () => {
     if (!name.trim()) {
       toast({
         title: 'Error',
         description: 'User list name is required',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!scope.trim() || (supportsTenants() && isPlaceholderTenantId(scope))) {
+      toast({
+        title: 'Error',
+        description: 'A tenant scope is required',
         variant: 'destructive',
       });
       return;

@@ -17,6 +17,9 @@ import { SegmentBasicInfo } from './SegmentBasicInfo';
 import { ConditionBuilder, type ConditionBuilderProps } from '@/components/conditions';
 import { useRegisteredComponent } from '@/plugins/useRegisteredComponent';
 import type { Condition } from '@/services/shared/types';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
 export interface SegmentBuilderProps {
   segment?: UnomiSegment;
@@ -73,13 +76,11 @@ export default function SegmentBuilder({ segment, isOpen, onClose, onSave }: Seg
     }
 
     try {
-      const scope =
-        segment?.metadata?.scope ||
-        user?.tenantId ||
-        (typeof window !== 'undefined'
-          ? localStorage.getItem('admin_tenant_context') || undefined
-          : undefined);
-      if (!scope) {
+      const scope = resolveFormEntityScope({
+        existingScope: segment?.metadata?.scope,
+        userTenantId: user?.tenantId,
+      });
+      if (!scope || (supportsTenants() && isPlaceholderTenantId(scope))) {
         toast({
           title: t('Missing Tenant'),
           description: t('No tenant scope available. Select a tenant or open CDP from SaaS.'),

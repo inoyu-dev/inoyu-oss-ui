@@ -449,5 +449,12 @@
   "Checking permissions...": "Vérification des permissions...",
   "Checking plugin availability...": "Vérification de la disponibilité du plugin...",
   "Plugin unavailable": "Plugin indisponible",
-  "The {{plugin}} Unomi plugin is not installed or not responding on this server.": "The {{plugin}} Unomi plugin is not installed or not responding on this server."
+  "The {{plugin}} Unomi plugin is not installed or not responding on this server.": "The {{plugin}} Unomi plugin is not installed or not responding on this server.",
+  "Wish lists": "Listes d'envies",
+  "No wish lists": "Aucune liste d'envies",
+  "Wish lists could not be loaded": "Impossible de charger les listes d'envies",
+  "Product": "Produit",
+  "SKU": "SKU",
+  "Price": "Prix",
+  "Added": "Ajouté"
 }

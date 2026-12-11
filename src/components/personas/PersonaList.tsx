@@ -51,6 +51,14 @@ const PersonaList: React.FC = () => {
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">{t('Personas')}</h1>
       </div>
+      <Alert>
+        <AlertTitle>{t('Read-only')}</AlertTitle>
+        <AlertDescription>
+          {t(
+            'Personas are listed from Unomi. Create and edit personas via the Unomi API or shell until the UI CRUD ships.'
+          )}
+        </AlertDescription>
+      </Alert>
 
       {error && (
         <Alert variant="destructive">

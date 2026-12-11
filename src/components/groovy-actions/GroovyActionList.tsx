@@ -47,12 +47,40 @@ const GroovyActionList: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      // Note: Groovy actions may not have a standard list endpoint
-      // This is a placeholder - actual implementation depends on Unomi API
-      setActions([]);
+      const res = await fetch('/api/cxs/groovyActions/');
+      if (res.status === 404) {
+        setActions([]);
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`Failed to list groovy actions (${res.status})`);
+      }
+      const body = await res.json();
+      const rawList = Array.isArray(body)
+        ? body
+        : Array.isArray(body?.list)
+          ? body.list
+          : Array.isArray(body?.actionTypes)
+            ? body.actionTypes
+            : [];
+      const mapped: GroovyAction[] = rawList.map(
+        (item: Record<string, unknown>, index: number) => {
+          const meta = (item.metadata as Record<string, unknown> | undefined) || {};
+          const id = String(meta.id || item.id || item.name || `groovy-${index}`);
+          return {
+            id,
+            name: String(meta.name || item.name || id),
+            version: meta.version != null ? String(meta.version) : undefined,
+            scope: meta.scope != null ? String(meta.scope) : undefined,
+            deployed: true,
+          };
+        }
+      );
+      setActions(mapped);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch groovy actions');
       console.error('Error fetching groovy actions:', err);
+      setActions([]);
     } finally {
       setLoading(false);
     }

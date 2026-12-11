@@ -63,42 +63,48 @@ export const ProfileList: React.FC = () => {
     const fetchProfiles = async () => {
       try {
         setLoading(true);
-        const response = await fetch('/api/cxs/profiles/search', {
-          method: 'POST',
+        const searchBody = JSON.stringify({
+            condition: {
+              type: 'matchAllCondition'
+            },
+            offset: 0,
+            limit: 50,
+            sortby: 'systemProperties.lastUpdated:desc',
+        });
+        const searchInit = {
+          method: 'POST' as const,
           headers: {
             'Content-Type': 'application/json',
           },
           signal: controller.signal,
-          body: JSON.stringify({       // Match all profiles
-            condition: {
-              type: 'matchAllCondition'
-            },
-            // Pagination
-            offset: 0,
-            limit: 50,
-            // Sort by last visit date
-            // sortby: 'properties.lastVisit:desc',
-            sortby: 'systemProperties.lastUpdated:desc',
-       }),
-        });
+          body: searchBody,
+        };
+        let response = await fetch('/api/cxs/profiles/search', searchInit);
+        if (response.status === 401 && !cancelled) {
+          response = await fetch('/api/cxs/profiles/search', searchInit);
+        }
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
         const data: ProfileResponse = await response.json();
         if (cancelled) return;
-        setProfiles(data.list);
-        
-        // Extract all unique fields from profiles
+        const list = (Array.isArray(data.list) ? data.list : []).map((profile) => ({
+          ...profile,
+          properties: profile.properties ?? { firstName: '', lastName: '', email: '' },
+          segments: Array.isArray(profile.segments) ? profile.segments : [],
+        }));
+        setProfiles(list);
+
         const fields = new Set<string>();
-        data.list.forEach(profile => {
-          Object.keys(profile.properties).forEach(key => fields.add(key));
+        list.forEach((profile) => {
+          Object.keys(profile.properties).forEach((key) => fields.add(key));
         });
         setAvailableFields(Array.from(fields));
         setError(null);
         setLoading(false);
       } catch (error) {
         if (cancelled) return;
-        console.error('Error fetching profiles:', error);
+        console.warn('Error fetching profiles:', error);
         setError(t('Failed to fetch profiles'));
         setLoading(false);
       } finally {

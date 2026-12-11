@@ -449,5 +449,12 @@
   "Checking permissions...": "Verificando permisos...",
   "Checking plugin availability...": "Comprobando disponibilidad del complemento...",
   "Plugin unavailable": "Complemento no disponible",
-  "The {{plugin}} Unomi plugin is not installed or not responding on this server.": "The {{plugin}} Unomi plugin is not installed or not responding on this server."
+  "The {{plugin}} Unomi plugin is not installed or not responding on this server.": "The {{plugin}} Unomi plugin is not installed or not responding on this server.",
+  "Wish lists": "Listas de deseos",
+  "No wish lists": "No hay listas de deseos",
+  "Wish lists could not be loaded": "No se pudieron cargar las listas de deseos",
+  "Product": "Producto",
+  "SKU": "SKU",
+  "Price": "Precio",
+  "Added": "Añadido"
 }
