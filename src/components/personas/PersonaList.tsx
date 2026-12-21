@@ -11,12 +11,17 @@ import {
   ChevronDown,
   Layers,
   Target,
+  Plus,
+  Edit3,
+  Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Link from 'next/link';
-import { getAllPersonas, type UnomiPersonaListItem } from '@/services/client/UnomiClientService';
+import { useState } from 'react';
+import { getAllPersonas, deletePersona, type UnomiPersonaListItem } from '@/services/client/UnomiClientService';
 import { useEntityList } from '@/hooks/useEntityList';
 import SearchAndFilterBar from '@/components/shared/SearchAndFilterBar';
+import PersonaBuilder from './PersonaBuilder';
 
 const PersonaList: React.FC = () => {
   const { t } = useTranslation();
@@ -32,10 +37,16 @@ const PersonaList: React.FC = () => {
     expandedItems: expandedPersonas,
     toggleExpansion: togglePersonaExpansion,
     refresh,
+    handleDelete,
   } = useEntityList<UnomiPersonaListItem>({
     fetchFn: getAllPersonas,
     searchFields: ['id'],
+    deleteFn: deletePersona,
+    deleteConfirmMessage: t('Are you sure you want to delete this persona?'),
   });
+
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [editingPersona, setEditingPersona] = useState<UnomiPersonaListItem | null>(null);
 
   if (loading) {
     return (
@@ -50,15 +61,16 @@ const PersonaList: React.FC = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">{t('Personas')}</h1>
+        <Button
+          onClick={() => {
+            setEditingPersona(null);
+            setShowBuilder(true);
+          }}
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          {t('Create Persona')}
+        </Button>
       </div>
-      <Alert>
-        <AlertTitle>{t('Read-only')}</AlertTitle>
-        <AlertDescription>
-          {t(
-            'Personas are listed from Unomi. Create and edit personas via the Unomi API or shell until the UI CRUD ships.'
-          )}
-        </AlertDescription>
-      </Alert>
 
       {error && (
         <Alert variant="destructive">
@@ -136,6 +148,20 @@ const PersonaList: React.FC = () => {
                             {t('View')}
                           </Button>
                         </Link>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setEditingPersona(persona);
+                            setShowBuilder(true);
+                          }}
+                        >
+                          <Edit3 className="h-4 w-4 mr-2" />
+                          {t('Edit')}
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => void handleDelete(persona.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </div>
                     </div>
                     {expandedPersonas.has(persona.id) && (
@@ -184,6 +210,22 @@ const PersonaList: React.FC = () => {
           )}
         </CardContent>
       </Card>
+
+      {showBuilder && (
+        <PersonaBuilder
+          persona={editingPersona}
+          isOpen={showBuilder}
+          onClose={() => {
+            setShowBuilder(false);
+            setEditingPersona(null);
+          }}
+          onSave={() => {
+            setShowBuilder(false);
+            setEditingPersona(null);
+            void refresh();
+          }}
+        />
+      )}
     </div>
   );
 };

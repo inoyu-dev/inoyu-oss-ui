@@ -5,6 +5,7 @@ const nextConfig = {
   i18n,
   reactStrictMode: true,
   pageExtensions: ['ts', 'tsx', 'jsx', 'js'],
+  serverExternalPackages: ['node:sqlite'],
   // Next 16 defaults to Turbopack; keep webpack alias for `next build --webpack`.
   turbopack: {
     resolveAlias: {

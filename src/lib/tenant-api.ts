@@ -186,7 +186,10 @@ export function systemAuthConfig() {
       username: config.systemUser,
       password: config.systemPassword,
     },
-    headers: { 'Content-Type': 'application/json' as const },
+    headers: {
+      'Content-Type': 'application/json' as const,
+      'X-Unomi-Tenant-Id': 'system',
+    },
   };
 }
 

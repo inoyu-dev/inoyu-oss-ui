@@ -21,6 +21,11 @@ export interface UnomiProfile {
   };
   /** List of segment IDs that this profile belongs to */
   segments: string[];
+  systemProperties?: {
+    lists?: string[];
+    lastUpdated?: string;
+    [key: string]: unknown;
+  };
   /** Consent information for GDPR compliance, keyed by consent type */
   consent?: {
     [consentType: string]: {

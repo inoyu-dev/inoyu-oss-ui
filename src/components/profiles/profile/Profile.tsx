@@ -5,7 +5,7 @@ import { User, Map, Calendar } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
-import { getUnomiProfile, UnomiEvent, deleteProfile } from '@/services/client/UnomiClientService';
+import { getUnomiProfile, getProfileEvents, deleteProfile } from '@/services/client/UnomiClientService';
 import { EventList } from '@/components/events/EventList';
 import { ProfilePropertiesViewer } from './ProfilePropertiesViewer';
 import { ProfileConsentViewer } from './ProfileConsentViewer';
@@ -62,6 +62,7 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
   const WishlistTabContent = getComponent<{ profileId: string }>('profiles/wishlistTabContent');
   const PersonaAffinityTabTrigger = getComponent<Record<string, never>>('profiles/personaAffinityTabTrigger');
   const PersonaAffinityTabContent = getComponent<{ profileId: string }>('profiles/personaAffinityTabContent');
+  const SessionReplayLink = getComponent<{ profileId: string }>('profiles/sessionReplayLink');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UnomiProfile | null>(null);
@@ -95,8 +96,30 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
             ? segments.map((name) => ({ name: String(name), value: 1 }))
             : []
         );
-        // Channel breakdown needs event aggregates; leave empty until wired to real query.
-        setChannelData([]);
+        try {
+          const events = await getProfileEvents(
+            {
+              type: 'eventPropertyCondition',
+              parameterValues: {
+                propertyName: 'profileId',
+                comparisonOperator: 'equals',
+                propertyValue: profileId,
+              },
+            },
+            200
+          );
+          const counts: Record<string, number> = {};
+          for (const event of events) {
+            const channel = event.scope || event.eventType || 'unknown';
+            counts[channel] = (counts[channel] ?? 0) + 1;
+          }
+          setChannelData(
+            Object.entries(counts).map(([channel, interactions]) => ({ channel, interactions }))
+          );
+        } catch (channelError) {
+          console.warn('Could not load channel events:', channelError);
+          setChannelData([]);
+        }
       } catch (err) {
         console.error('Error in fetchProfile:', err);
         setError(err instanceof Error ? err.message : t('Failed to load profile'));
@@ -180,7 +203,10 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
 
   return (
     <div className="p-4 space-y-4" data-testid="profile-detail">
-      <h1 className="text-2xl font-bold mb-4">{t('Profile Dashboard')}</h1>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">{t('Profile Dashboard')}</h1>
+        {SessionReplayLink ? <SessionReplayLink profileId={profileId} /> : null}
+      </div>
 
       <div className="grid grid-cols-3 gap-4">
         <Card>

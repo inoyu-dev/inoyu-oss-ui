@@ -13,7 +13,11 @@ import {
   ChevronRight,
   ChevronDown,
   Lock,
+  Plus,
+  Trash2,
 } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
@@ -61,6 +65,8 @@ const ActionTypeList: React.FC = () => {
   const { t } = useTranslation();
   const { featureFlags } = useFeatureFlags();
   const canDeploy = featureFlags.actionTypeDeployment;
+  const [showDeploy, setShowDeploy] = useState(false);
+  const [deployJson, setDeployJson] = useState('{\n  "metadata": { "id": "", "name": "", "scope": "systemscope" },\n  "actionExecutor": "",\n  "parameters": []\n}');
 
   // Normalize action type from API (handles both flat and nested structures)
   const normalizeActionType = useCallback((type: Partial<ActionType> & Record<string, unknown>): ActionType => {
@@ -138,6 +144,29 @@ const ActionTypeList: React.FC = () => {
       itemId.toLowerCase().includes(searchTerm.toLowerCase());
   });
 
+  const handleDeploy = async () => {
+    try {
+      const payload = JSON.parse(deployJson) as Record<string, unknown>;
+      await axios.post('/api/cxs/definitions/actions', payload);
+      setShowDeploy(false);
+      await fetchActionTypes();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to deploy action type');
+    }
+  };
+
+  const handleDeleteType = async (typeId: string) => {
+    if (!confirm(t('Are you sure you want to delete this action type?'))) {
+      return;
+    }
+    try {
+      await axios.delete(`/api/cxs/definitions/actions/${encodeURIComponent(typeId)}`);
+      await fetchActionTypes();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete action type');
+    }
+  };
+
   useEffect(() => {
     fetchActionTypes();
   }, [fetchActionTypes]);
@@ -163,6 +192,12 @@ const ActionTypeList: React.FC = () => {
             </p>
           )}
         </div>
+        {canDeploy && (
+          <Button onClick={() => setShowDeploy(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            {t('Deploy Action Type')}
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -247,6 +282,11 @@ const ActionTypeList: React.FC = () => {
                           <Eye className="h-4 w-4 mr-2" />
                           {t('View')}
                         </Button>
+                        {canDeploy && !type.metadata?.readOnly && (
+                          <Button variant="outline" size="sm" onClick={() => void handleDeleteType(type.itemId)}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {expandedTypes.has(type.itemId) && (
@@ -323,6 +363,30 @@ const ActionTypeList: React.FC = () => {
                   </div>
                 )}
               </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {showDeploy && (
+        <Dialog open={showDeploy} onOpenChange={setShowDeploy}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{t('Deploy Action Type')}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="action-type-json">{t('Action type JSON')}</Label>
+              <Textarea
+                id="action-type-json"
+                value={deployJson}
+                onChange={(event) => setDeployJson(event.target.value)}
+                rows={16}
+                className="font-mono text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowDeploy(false)}>{t('Cancel')}</Button>
+              <Button onClick={() => void handleDeploy()}>{t('Deploy')}</Button>
             </div>
           </DialogContent>
         </Dialog>

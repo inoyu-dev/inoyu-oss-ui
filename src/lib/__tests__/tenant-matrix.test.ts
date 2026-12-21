@@ -4,6 +4,10 @@
  * Plus first-login bootstrap (system admin only when no tenants).
  */
 
+import { mkdtempSync, rmSync } from 'fs';
+import os from 'os';
+import path from 'path';
+
 import axios from 'axios';
 import {
   parseUnomiVersion,
@@ -12,6 +16,7 @@ import {
   getUnomiConfig,
   getTenantContextFromRequest,
 } from '@/lib/unomi-config';
+import { closeOperatorDirectory } from '@/lib/operator-directory';
 import {
   isTenantAdminEnabled,
   isTenantAdminUiEnabled,
@@ -28,7 +33,25 @@ const ENV_KEYS = [
   'TENANT_ADMIN_ENABLED',
   'UNOMI_TENANT_ID',
   'JWT_SECRET',
+  'TENANT_AUTH_PASSWORD',
+  'TENANT_AUTH_USERS',
 ] as const;
+
+let isolatedDataDir = '';
+
+beforeAll(() => {
+  isolatedDataDir = mkdtempSync(path.join(os.tmpdir(), 'inoyu-tenant-matrix-'));
+});
+
+beforeEach(() => {
+  process.env.INOYU_DATA_DIR = isolatedDataDir;
+  closeOperatorDirectory();
+});
+
+afterAll(() => {
+  closeOperatorDirectory();
+  rmSync(isolatedDataDir, { recursive: true, force: true });
+});
 
 function snapshotEnv(): Record<string, string | undefined> {
   const snap: Record<string, string | undefined> = {};
@@ -237,8 +260,8 @@ describe('tenant UI matrix (Unomi × deployment)', () => {
         supportsTenants: true,
         deploymentTenantAdmin: false,
         showTenantAdminUi: false,
-        allowTenantLogin: true,
-        systemAdminOnly: false,
+        allowTenantLogin: false,
+        systemAdminOnly: true,
       },
     },
     {
@@ -263,8 +286,8 @@ describe('tenant UI matrix (Unomi × deployment)', () => {
         supportsTenants: true,
         deploymentTenantAdmin: true,
         showTenantAdminUi: true,
-        allowTenantLogin: true,
-        systemAdminOnly: false,
+        allowTenantLogin: false,
+        systemAdminOnly: true,
       },
     },
   ];
@@ -399,6 +422,9 @@ describe('hasAnyTenants / login bootstrap', () => {
       data: [{ tenantId: 'acme' }],
     });
     await expect(hasAnyTenants()).resolves.toBe(true);
+    expect(getTenantUiCapabilities(true).allowTenantLogin).toBe(false);
+    expect(getTenantUiCapabilities(true).systemAdminOnly).toBe(true);
+    process.env.TENANT_AUTH_PASSWORD = 'lab-secret';
     expect(getTenantUiCapabilities(true).allowTenantLogin).toBe(true);
     expect(getTenantUiCapabilities(true).systemAdminOnly).toBe(false);
   });

@@ -35,7 +35,7 @@ test.describe('Authorization', () => {
 
     for (const route of protectedRoutes) {
       await AuthHelpers.safeGoto(page, route);
-      await expect(page).toHaveURL('/login');
+      await expect(page).toHaveURL(/\/login(\?.*)?$/);
     }
   });
 
@@ -77,7 +77,7 @@ test.describe('Authorization', () => {
     await page.context().clearCookies();
 
     await AuthHelpers.safeGoto(page, '/profiles');
-    await expect(page).toHaveURL('/login');
+    await expect(page).toHaveURL(/\/login(\?.*)?$/);
   });
 
   test('should allow access to login page when not authenticated', async ({ page }) => {

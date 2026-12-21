@@ -1,0 +1,79 @@
+# Packaged OSS first-run stack: OpenSearch + Unomi 4.0 + OSS UI.
+#
+#   docker compose -f docker-compose.stack.yml up --build
+#
+# Then open http://localhost:3132 and follow /setup.
+# First-run admin password is printed in the oss-ui container logs.
+
+name: inoyu-oss-stack
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.7.0
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - cluster.name=opensearch-cluster
+      - bootstrap.memory_lock=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-Unomi.1ntegrat10n.Tests}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -k -sf -u admin:Unomi.1ntegrat10n.Tests https://localhost:9200/_cluster/health || exit 1",
+        ]
+      interval: 30s
+      timeout: 15s
+      retries: 20
+      start_period: 90s
+
+  unomi:
+    image: apache/unomi:4.0.0
+    ports:
+      - "8181:8181"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    environment:
+      - UNOMI_AUTO_START=true
+      - UNOMI_DISTRIBUTION=unomi-distribution-opensearch
+      - UNOMI_OPENSEARCH_ADDRESSES=opensearch:9200
+      - UNOMI_OPENSEARCH_USERNAME=admin
+      - UNOMI_OPENSEARCH_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-Unomi.1ntegrat10n.Tests}
+      - UNOMI_THIRDPARTY_PROVIDER1_IPADDRESSES=0.0.0.0/0,::1,127.0.0.1,192.168.0.0/16
+      - UNOMI_ROOT_PASSWORD=${UNOMI_ROOT_PASSWORD:-local-unomi-password}
+      - UNOMI_HEALTHCHECK_PASSWORD=${UNOMI_HEALTHCHECK_PASSWORD:-health}
+
+  oss-ui:
+    build: .
+    ports:
+      - "3132:3131"
+    depends_on:
+      - unomi
+    environment:
+      - PORT=3131
+      - NEXT_PUBLIC_BASE_URL=http://localhost:3132
+      - UNOMI_URL=http://unomi:8181
+      - NEXT_PUBLIC_UNOMI_URL=http://localhost:8181
+      - UNOMI_VERSION=4.0
+      - UNOMI_USER=karaf
+      - UNOMI_PASSWORD=${UNOMI_ROOT_PASSWORD:-local-unomi-password}
+      - DEPLOYMENT_TYPE=on-premise
+      - INOYU_DATA_DIR=/data
+      - INOYU_PACKAGED=true
+      - INOYU_REQUIRE_SETUP=true
+      - INOYU_REQUIRE_SECURE_AUTH=true
+    volumes:
+      - oss-ui-data:/data
+
+volumes:
+  oss-ui-data:

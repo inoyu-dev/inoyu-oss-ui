@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   Download,
+  Pencil,
 } from 'lucide-react';
 import Layout from '@/components/layout/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -75,6 +76,8 @@ const TenantsPage: NextPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
+  const [editName, setEditName] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState<{ tenant: Tenant } | null>(null);
   const [showKeysModal, setShowKeysModal] = useState<{
     tenant: Tenant;
@@ -127,6 +130,27 @@ const TenantsPage: NextPage = () => {
       await loadTenants();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create tenant');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleUpdateTenant = async () => {
+    if (!editingTenant) {
+      return;
+    }
+    try {
+      setProcessing(true);
+      setError(null);
+      await tenantService.updateTenant(editingTenant.tenantId, {
+        requestedId: editingTenant.tenantId,
+        name: editName.trim() || undefined,
+      });
+      setSuccess('Tenant updated successfully');
+      setEditingTenant(null);
+      await loadTenants();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update tenant');
     } finally {
       setProcessing(false);
     }
@@ -377,6 +401,19 @@ const TenantsPage: NextPage = () => {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => {
+                                  setEditingTenant(tenant);
+                                  setEditName(tenant.name || '');
+                                }}
+                                disabled={processing}
+                                className="text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white flex items-center gap-1"
+                                title="Edit tenant"
+                              >
+                                <Pencil className="h-4 w-4" />
+                                <span className="hidden lg:inline">Edit</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => void handleGenerateKeys(tenant)}
                                 disabled={processing}
                                 className="text-purple-600 hover:text-purple-900 dark:text-purple-400 dark:hover:text-purple-300 flex items-center gap-1"
@@ -413,6 +450,55 @@ const TenantsPage: NextPage = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {editingTenant && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full">
+                  <h2 className="text-xl font-bold mb-4 text-gray-900 dark:text-white">Edit Tenant</h2>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        Tenant ID
+                      </label>
+                      <input
+                        type="text"
+                        value={editingTenant.tenantId}
+                        disabled
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-700 dark:text-white opacity-70"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-700 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button
+                      type="button"
+                      onClick={() => setEditingTenant(null)}
+                      className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleUpdateTenant()}
+                      disabled={processing}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {processing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 

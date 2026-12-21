@@ -8,11 +8,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Check, ChevronsUpDown, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { buildProfileSearchCondition } from "@/lib/profile-search"
+
+const PAGE_SIZE = 50;
 
 interface Profile {
   itemId: string;
@@ -51,72 +54,69 @@ export const ProfileList: React.FC = () => {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [searchConditions, setSearchConditions] = useState<Condition[]>([])
-  const [availableFields, setAvailableFields] = useState<string[]>([])
+  const [searchConditions, setSearchConditions] = useState<Condition[]>([
+    { field: '', operator: 'equals', value: '' },
+  ])
+  const [appliedConditions, setAppliedConditions] = useState<Condition[]>([])
+  const [availableFields, setAvailableFields] = useState<string[]>(['itemId'])
+  const [offset, setOffset] = useState(0)
+  const [totalSize, setTotalSize] = useState(0)
   const router = useRouter()
 
+  const fetchProfiles = async (nextOffset: number, conditions: Condition[], signal?: AbortSignal) => {
+    try {
+      setLoading(true);
+      const searchBody = JSON.stringify({
+          condition: buildProfileSearchCondition(conditions),
+          offset: nextOffset,
+          limit: PAGE_SIZE,
+          sortby: 'systemProperties.lastUpdated:desc',
+      });
+      const searchInit = {
+        method: 'POST' as const,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        signal,
+        body: searchBody,
+      };
+      let response = await fetch('/api/cxs/profiles/search', searchInit);
+      if (response.status === 401) {
+        response = await fetch('/api/cxs/profiles/search', searchInit);
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      const data: ProfileResponse = await response.json();
+      const list = (Array.isArray(data.list) ? data.list : []).map((profile) => ({
+        ...profile,
+        properties: profile.properties ?? { firstName: '', lastName: '', email: '' },
+        segments: Array.isArray(profile.segments) ? profile.segments : [],
+      }));
+      setProfiles(list);
+      setTotalSize(typeof data.totalSize === 'number' ? data.totalSize : list.length);
+      setOffset(typeof data.offset === 'number' ? data.offset : nextOffset);
+
+      const fields = new Set<string>(['itemId', ...availableFields]);
+      list.forEach((profile) => {
+        Object.keys(profile.properties).forEach((key) => fields.add(key));
+      });
+      setAvailableFields(Array.from(fields));
+      setError(null);
+    } catch (error) {
+      if (signal?.aborted) return;
+      console.warn('Error fetching profiles:', error);
+      setError(t('Failed to fetch profiles'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15_000);
-
-    const fetchProfiles = async () => {
-      try {
-        setLoading(true);
-        const searchBody = JSON.stringify({
-            condition: {
-              type: 'matchAllCondition'
-            },
-            offset: 0,
-            limit: 50,
-            sortby: 'systemProperties.lastUpdated:desc',
-        });
-        const searchInit = {
-          method: 'POST' as const,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          signal: controller.signal,
-          body: searchBody,
-        };
-        let response = await fetch('/api/cxs/profiles/search', searchInit);
-        if (response.status === 401 && !cancelled) {
-          response = await fetch('/api/cxs/profiles/search', searchInit);
-        }
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const data: ProfileResponse = await response.json();
-        if (cancelled) return;
-        const list = (Array.isArray(data.list) ? data.list : []).map((profile) => ({
-          ...profile,
-          properties: profile.properties ?? { firstName: '', lastName: '', email: '' },
-          segments: Array.isArray(profile.segments) ? profile.segments : [],
-        }));
-        setProfiles(list);
-
-        const fields = new Set<string>();
-        list.forEach((profile) => {
-          Object.keys(profile.properties).forEach((key) => fields.add(key));
-        });
-        setAvailableFields(Array.from(fields));
-        setError(null);
-        setLoading(false);
-      } catch (error) {
-        if (cancelled) return;
-        console.warn('Error fetching profiles:', error);
-        setError(t('Failed to fetch profiles'));
-        setLoading(false);
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    };
-
-    // Do not depend on `t` — i18n identity changes would restart the fetch and
-    // leave the page stuck on "Loading profiles...".
-    fetchProfiles();
+    void fetchProfiles(0, [], controller.signal);
     return () => {
-      cancelled = true;
       controller.abort();
       clearTimeout(timeoutId);
     };
@@ -124,30 +124,8 @@ export const ProfileList: React.FC = () => {
   }, []);
 
   const handleSearch = () => {
-    // Implement the search logic here
-    // This should ideally be a backend call with the searchConditions
-    const filteredProfiles = profiles.filter(profile => {
-      return searchConditions.every(condition => {
-        const value = profile.properties[condition.field];
-        switch (condition.operator) {
-          case "equals":
-            return value === condition.value;
-          case "contains":
-            return String(value).includes(condition.value);
-          case "startsWith":
-            return String(value).startsWith(condition.value);
-          case "endsWith":
-            return String(value).endsWith(condition.value);
-          case "greaterThan":
-            return Number(value) > Number(condition.value);
-          case "lessThan":
-            return Number(value) < Number(condition.value);
-          default:
-            return true;
-        }
-      });
-    });
-    setProfiles(filteredProfiles);
+    setAppliedConditions(searchConditions);
+    void fetchProfiles(0, searchConditions);
   };
 
   const addCondition = () => {
@@ -162,7 +140,9 @@ export const ProfileList: React.FC = () => {
 
   const removeCondition = (index: number) => {
     const newConditions = searchConditions.filter((_, i) => i !== index);
-    setSearchConditions(newConditions);
+    setSearchConditions(
+      newConditions.length > 0 ? newConditions : [{ field: '', operator: 'equals', value: '' }]
+    );
   };
 
   const navigateToProfile = (itemId: string) => {
@@ -183,13 +163,13 @@ export const ProfileList: React.FC = () => {
             <DialogTrigger asChild>
               <Button variant="outline" data-testid="search-profiles-button">{t('Search Profiles')}</Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="sm:max-w-3xl">
               <DialogHeader>
                 <DialogTitle>{t('Search Profiles')}</DialogTitle>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 {searchConditions.map((condition, index) => (
-                  <div key={index} className="grid grid-cols-4 items-center gap-4">
+                  <div key={index} className="flex flex-wrap items-center gap-2">
                     <Popover>
                       <PopoverTrigger asChild>
                         <Button
@@ -204,23 +184,26 @@ export const ProfileList: React.FC = () => {
                       <PopoverContent className="w-[200px] p-0">
                         <Command>
                           <CommandInput placeholder={t("Search field...")} />
-                          <CommandEmpty>{t('No field found.')}</CommandEmpty>
-                          <CommandGroup>
-                            {availableFields.map((field) => (
-                              <CommandItem
-                                key={field}
-                                onSelect={() => updateCondition(index, "field", field)}
-                              >
-                                <Check
-                                  className={cn(
-                                    "mr-2 h-4 w-4",
-                                    condition.field === field ? "opacity-100" : "opacity-0"
-                                  )}
-                                />
-                                {field}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
+                          <CommandList>
+                            <CommandEmpty>{t('No field found.')}</CommandEmpty>
+                            <CommandGroup>
+                              {availableFields.map((field) => (
+                                <CommandItem
+                                  key={field}
+                                  value={field}
+                                  onSelect={() => updateCondition(index, "field", field)}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "mr-2 h-4 w-4",
+                                      condition.field === field ? "opacity-100" : "opacity-0"
+                                    )}
+                                  />
+                                  {field}
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
                         </Command>
                       </PopoverContent>
                     </Popover>
@@ -235,6 +218,7 @@ export const ProfileList: React.FC = () => {
                       </SelectContent>
                     </Select>
                     <Input
+                      className="min-w-[160px] flex-1"
                       placeholder={t('Value')}
                       value={condition.value}
                       onChange={(e) => updateCondition(index, "value", e.target.value)}
@@ -244,7 +228,7 @@ export const ProfileList: React.FC = () => {
                 ))}
                 <Button onClick={addCondition}>{t('Add Condition')}</Button>
               </div>
-              <Button onClick={handleSearch}>{t('Search')}</Button>
+              <Button onClick={handleSearch} data-testid="apply-profile-search">{t('Search')}</Button>
             </DialogContent>
           </Dialog>
         </div>
@@ -331,6 +315,31 @@ export const ProfileList: React.FC = () => {
             </TableBody>
           </Table>
         )}
+        <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            {totalSize === 0
+              ? t('No profiles found')
+              : `${offset + 1}–${Math.min(offset + profiles.length, totalSize)} / ${totalSize}`}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              data-testid="profiles-page-prev"
+              disabled={offset === 0 || loading}
+              onClick={() => void fetchProfiles(Math.max(0, offset - PAGE_SIZE), appliedConditions)}
+            >
+              {t('Previous')}
+            </Button>
+            <Button
+              variant="outline"
+              data-testid="profiles-page-next"
+              disabled={offset + PAGE_SIZE >= totalSize || loading}
+              onClick={() => void fetchProfiles(offset + PAGE_SIZE, appliedConditions)}
+            >
+              {t('Next')}
+            </Button>
+          </div>
+        </div>
       </CardContent>
     </Card>
   )

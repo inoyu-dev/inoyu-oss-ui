@@ -9,6 +9,13 @@ import {
   isUnomiSystemEndpoint,
   mustUseTenantUnomiCredentials,
 } from '@/lib/cxs-request-guard';
+import { readCxsProxyBody } from '@/lib/cxs-proxy-body';
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
 
 export default createHandler({
   // Site ingest goes through the gateway. This catch-all is the admin BFF.
@@ -16,7 +23,7 @@ export default createHandler({
     if (!requireAuthIfSaaS(req, res)) {
       return;
     }
-    const { method, body } = req;
+    const { method } = req;
     const { path } = req.query;
 
     // Join the path segments to create the full path
@@ -45,22 +52,18 @@ export default createHandler({
 
     let auth: { username: string; password: string } | undefined;
 
-    // Determine content type — preserve multipart/form-data for file uploads
+    // Preserve the original Content-Type, including the multipart boundary.
     const contentType = req.headers['content-type'] || 'application/json';
     const headers: Record<string, string> = {
       'Content-Type': contentType,
     };
-
-    // For multipart/form-data, don't set Content-Type header
-    if (contentType.includes('multipart/form-data')) {
-      delete headers['Content-Type'];
-    }
 
     if (isSystemEndpoint) {
       auth = {
         username: config.systemUser,
         password: config.systemPassword
       };
+      headers['X-Unomi-Tenant-Id'] = 'system';
     } else if (isUnomiV3() && hasV3Credentials(req)) {
       if (isPublicEndpoint) {
         const authHeaders = await getAuthHeaders(endpoint, req);
@@ -86,6 +89,7 @@ export default createHandler({
         username: config.systemUser,
         password: config.systemPassword
       };
+      headers['X-Unomi-Tenant-Id'] = config.tenantId || 'system';
     }
 
     if (mustUseTenantUnomiCredentials(endpoint) && !isPublicEndpoint && !auth) {
@@ -111,8 +115,11 @@ export default createHandler({
         timeout: 15_000,
       };
 
-      if (method !== 'GET' && body) {
-        axiosConfig.data = body;
+      if (method !== 'GET' && method !== 'HEAD') {
+        const payload = await readCxsProxyBody(req, contentType);
+        if (payload !== undefined) {
+          axiosConfig.data = payload;
+        }
       }
 
       if (auth) {
@@ -121,9 +128,9 @@ export default createHandler({
 
       const response = await axios(axiosConfig);
 
-      // HTTP 204 (No Content) should not have a body
-      if (response.status === 204) {
-        return res.status(204).end();
+      // HTTP 204 and empty 200 bodies should not be JSON-encoded.
+      if (response.status === 204 || response.data === '' || response.data == null) {
+        return res.status(response.status).end();
       }
 
       return res.status(response.status).json(response.data);

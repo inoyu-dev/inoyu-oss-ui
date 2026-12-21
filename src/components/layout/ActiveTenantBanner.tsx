@@ -76,7 +76,7 @@ const ActiveTenantBanner: React.FC = () => {
       return;
     }
     const path = router.pathname;
-    if (path === '/tenants' || path === '/login') {
+    if (path === '/tenants' || path === '/login' || path === '/users' || path === '/setup') {
       return;
     }
     redirectedRef.current = true;

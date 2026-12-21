@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Code,
   Eye,
@@ -13,17 +14,22 @@ import {
   ChevronDown,
   Plus,
   Play,
+  Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { type GroovyActionSummary } from '@/lib/groovy-actions';
+import { createRule, deleteRule } from '@/services/client/UnomiClientService';
 import GroovyActionEditor from './GroovyActionEditor';
 
-interface GroovyAction {
-  id: string;
-  name: string;
-  version?: string;
-  scope?: string;
-  deployed?: boolean;
+type GroovyAction = GroovyActionSummary;
+
+async function loadGroovyActions(): Promise<GroovyAction[]> {
+  const res = await fetch('/api/groovy-actions');
+  if (!res.ok) {
+    throw new Error(`Failed to list groovy actions (${res.status})`);
+  }
+  return (await res.json()) as GroovyAction[];
 }
 
 const GroovyActionList: React.FC = () => {
@@ -34,6 +40,10 @@ const GroovyActionList: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showEditor, setShowEditor] = useState(false);
   const [editingAction, setEditingAction] = useState<GroovyAction | null>(null);
+  const [testingAction, setTestingAction] = useState<GroovyAction | null>(null);
+  const [testResult, setTestResult] = useState<string>('');
+  const [testProfileId, setTestProfileId] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
   const { t } = useTranslation();
   const { featureFlags } = useFeatureFlags();
   const canUse = featureFlags.groovyActions;
@@ -47,36 +57,7 @@ const GroovyActionList: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch('/api/cxs/groovyActions/');
-      if (res.status === 404) {
-        setActions([]);
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(`Failed to list groovy actions (${res.status})`);
-      }
-      const body = await res.json();
-      const rawList = Array.isArray(body)
-        ? body
-        : Array.isArray(body?.list)
-          ? body.list
-          : Array.isArray(body?.actionTypes)
-            ? body.actionTypes
-            : [];
-      const mapped: GroovyAction[] = rawList.map(
-        (item: Record<string, unknown>, index: number) => {
-          const meta = (item.metadata as Record<string, unknown> | undefined) || {};
-          const id = String(meta.id || item.id || item.name || `groovy-${index}`);
-          return {
-            id,
-            name: String(meta.name || item.name || id),
-            version: meta.version != null ? String(meta.version) : undefined,
-            scope: meta.scope != null ? String(meta.scope) : undefined,
-            deployed: true,
-          };
-        }
-      );
-      setActions(mapped);
+      setActions(await loadGroovyActions());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch groovy actions');
       console.error('Error fetching groovy actions:', err);
@@ -94,6 +75,108 @@ const GroovyActionList: React.FC = () => {
       newExpanded.add(actionId);
     }
     setExpandedActions(newExpanded);
+  };
+
+  const handleDelete = async (actionId: string) => {
+    if (!confirm(t('Are you sure you want to delete this groovy action?'))) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/cxs/groovyActions/${encodeURIComponent(actionId)}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 204) {
+        throw new Error(`Failed to delete groovy action (${res.status})`);
+      }
+      await fetchActions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete groovy action');
+    }
+  };
+
+  const handleTest = async (action: GroovyAction) => {
+    setTestingAction(action);
+    setTestResult(t('Checking deployment...'));
+    setTestProfileId('');
+    try {
+      const detail = await fetch(`/api/cxs/groovyActions/${encodeURIComponent(action.id)}`);
+      let script = action.script || '';
+      if (detail.ok) {
+        const body = (await detail.json()) as { script?: string };
+        script = body.script || script;
+      }
+      const typesRes = await fetch('/api/groovy-actions');
+      const types = typesRes.ok ? ((await typesRes.json()) as Array<{ id?: string }>) : [];
+      const registered = types.some((type) => type.id === action.id);
+      setTestResult(
+        [
+          registered ? t('Action type is registered in Unomi.') : t('Action type was not found in Unomi definitions.'),
+          script ? t('Script source is available for review.') : t('Script source is not available from this Unomi version.'),
+          t('Attach this action to a rule to run it against live events.'),
+        ].join(' ')
+      );
+      setTestingAction({ ...action, script });
+    } catch (err) {
+      setTestResult(err instanceof Error ? err.message : t('Test failed'));
+    }
+  };
+
+  const handleExecute = async () => {
+    if (!testingAction) {
+      return;
+    }
+    const profileId = testProfileId.trim();
+    if (!profileId) {
+      setTestResult(t('Choose a profile before running this action.'));
+      return;
+    }
+    if (!confirm(t('Run this Groovy action against the selected profile?'))) {
+      return;
+    }
+    const ruleId = `groovy-test-${testingAction.id}-${Date.now()}`;
+    const eventType = `groovyTest${Date.now()}`;
+    setTestBusy(true);
+    try {
+      await createRule({
+        metadata: {
+          id: ruleId,
+          name: ruleId,
+          scope: 'systemscope',
+          enabled: true,
+        },
+        condition: {
+          type: 'eventTypeCondition',
+          parameterValues: { eventTypeId: eventType },
+        },
+        actions: [{ type: testingAction.id, parameterValues: {} }],
+      });
+      const response = await fetch('/api/cxs/eventcollector', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: ruleId,
+          profileId,
+          events: [
+            {
+              eventType,
+              scope: 'systemscope',
+              source: { itemId: 'inoyu-ui', itemType: 'site', scope: 'systemscope' },
+            },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Event collector returned ${response.status}`);
+      }
+      setTestResult(t('The action ran against the selected profile. Check the profile and server logs for the result.'));
+    } catch (err) {
+      setTestResult(err instanceof Error ? err.message : t('Test failed'));
+    } finally {
+      try {
+        await deleteRule(ruleId);
+      } catch {
+        // Temporary rule cleanup is best-effort.
+      }
+      setTestBusy(false);
+    }
   };
 
   const filteredActions = actions.filter(action => {
@@ -220,9 +303,12 @@ const GroovyActionList: React.FC = () => {
                           <Eye className="h-4 w-4 mr-2" />
                           {t('View')}
                         </Button>
-                        <Button variant="outline" size="sm">
+                        <Button variant="outline" size="sm" onClick={() => void handleTest(action)}>
                           <Play className="h-4 w-4 mr-2" />
                           {t('Test')}
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => void handleDelete(action.id)}>
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>
@@ -248,6 +334,30 @@ const GroovyActionList: React.FC = () => {
             setEditingAction(null);
           }}
         />
+      )}
+
+      {testingAction && (
+        <Dialog open={!!testingAction} onOpenChange={() => setTestingAction(null)}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{t('Test')} {testingAction.name}</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">{testResult}</p>
+            {testingAction.script ? (
+              <pre className="mt-3 max-h-64 overflow-auto rounded bg-muted p-3 text-xs">{testingAction.script}</pre>
+            ) : null}
+            <div className="mt-4 flex gap-2">
+              <Input
+                value={testProfileId}
+                onChange={(event) => setTestProfileId(event.target.value)}
+                placeholder={t('Profile ID')}
+              />
+              <Button disabled={testBusy || !testProfileId.trim()} onClick={() => void handleExecute()}>
+                {t('Run on profile')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

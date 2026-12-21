@@ -20,6 +20,7 @@ async function getTenantDetails(tenantId: string, config = getUnomiConfig()): Pr
       },
       headers: {
         'Content-Type': 'application/json',
+        'X-Unomi-Tenant-Id': 'system',
       },
       timeout: 5000,
     });

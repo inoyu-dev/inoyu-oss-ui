@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import type { Plugin } from './types';
 import { navIcon } from './nav-utils';
+import GoalReportViewer from '@/components/goals/GoalReportViewer';
+import CampaignStats from '@/components/campaigns/CampaignStats';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -53,6 +55,7 @@ export const CORE_ROUTES = [
   '/scopes',
   '/profiles',
   '/tenants',
+  '/users',
 ] as const;
 
 /**
@@ -170,6 +173,12 @@ export const CORE_NAVIGATION_GROUPS = [
         adminOnly: true,
         featureFlag: 'tenantAdmin' as const,
       },
+      {
+        href: '/users',
+        icon: navIcon(Users),
+        label: 'Users',
+        adminOnly: true,
+      },
       { href: '/settings', icon: navIcon(Settings), label: 'Settings' },
     ],
   },
@@ -187,6 +196,10 @@ export const corePlugin: Plugin = {
   priority: 0,
 
   extensions: {
+    components: {
+      'goals/GoalReportViewer': GoalReportViewer,
+      'campaigns/CampaignStats': CampaignStats,
+    },
     navigation: {
       groups: CORE_NAVIGATION_GROUPS,
     },

@@ -16,6 +16,7 @@ interface GroovyAction {
   version?: string;
   scope?: string;
   deployed?: boolean;
+  script?: string;
 }
 
 interface GroovyActionEditorProps {
@@ -40,10 +41,23 @@ export default function GroovyActionEditor({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
     if (action) {
       setName(action.name || '');
       setScope(action.scope || 'systemscope');
-      setScript('');
+      setFile(null);
+      void fetch(`/api/cxs/groovyActions/${encodeURIComponent(action.id)}`)
+        .then(async (response) => {
+          if (!response.ok) {
+            setScript('');
+            return;
+          }
+          const body = (await response.json()) as { script?: string };
+          setScript(body.script || '');
+        })
+        .catch(() => setScript(''));
     } else {
       setName('');
       setScope('systemscope');
@@ -98,20 +112,12 @@ export default function GroovyActionEditor({
       const formData = new FormData();
       formData.append('actionName', name);
       formData.append('scope', scope);
-      if (file) {
-        formData.append('file', file);
-      } else if (script) {
-        // Create a blob from the script text
-        const scriptBlob = new Blob([script], { type: 'text/x-groovy' });
-        formData.append('script', scriptBlob, `${name}.groovy`);
-      }
+      const upload = file ?? new File([script], `${name.trim()}.groovy`, { type: 'text/x-groovy' });
+      formData.append('file', upload);
 
       // The catch-all proxy at /api/cxs/[...path].ts will handle forwarding to Unomi
       // Note: The catch-all proxy may need updates to properly handle multipart/form-data
       await axios.post('/api/cxs/groovyActions', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
         maxBodyLength: Infinity,
         maxContentLength: Infinity,
       });

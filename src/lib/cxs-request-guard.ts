@@ -4,7 +4,14 @@ import { APIError } from '@/middleware/error-handling';
 import { mustRejectPlaceholderTenant, requireScopedTenantId } from '@/utils/tenant';
 
 export function isUnomiSystemEndpoint(endpoint: string): boolean {
-  return endpoint.includes('/tenants') || endpoint.includes('/system');
+  return (
+    endpoint.includes('/tenants') ||
+    endpoint.includes('/system') ||
+    endpoint.includes('/groovyActions') ||
+    endpoint.includes('/groovy-actions') ||
+    endpoint.includes('/importConfiguration') ||
+    endpoint.includes('/exportConfiguration')
+  );
 }
 
 /**

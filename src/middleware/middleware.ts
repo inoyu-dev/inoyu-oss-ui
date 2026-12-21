@@ -1,26 +1,49 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-export function middleware(request: NextRequest) {
-  const token = request.cookies.get('token');
+const PUBLIC_PAGE_PREFIXES = ['/login', '/setup', '/auth/handoff'];
 
-  if (request.nextUrl.pathname.startsWith('/api/auth')) {
+const PUBLIC_API_PREFIXES = [
+  '/api/auth',
+  '/api/health',
+  '/api/consent/public',
+  '/api/proxy/',
+  '/api/personalization/resolve',
+  '/api/personalization/mobile',
+  '/api/personalize',
+  '/api/webhooks',
+  '/api/channels/',
+  '/api/ab-testing/assign',
+];
+
+function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_PAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return true;
+  }
+  return PUBLIC_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+}
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
-  if (!token) {
-    return NextResponse.redirect(new URL('/login', request.url));
-  }
-
-  // Simple check for token existence
-  // In a real application, you'd want to do more robust validation
+  const token = request.cookies.get('token');
   if (token) {
     return NextResponse.next();
   }
 
-  return NextResponse.redirect(new URL('/login', request.url));
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  const loginUrl = new URL('/login', request.url);
+  loginUrl.searchParams.set('next', pathname);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
-  matcher: ['/api/:path*', '/'],
-}
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|favicon.svg|locales/).*)'],
+};

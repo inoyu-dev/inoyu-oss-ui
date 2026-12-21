@@ -5,12 +5,14 @@ import { createHandler, APIError } from '@/lib/api-middleware';
 import {
   assertTenantAdminAccess,
   fromUnomiTenant,
+  generateTenantApiKeys,
   isSystemTenant,
   rethrowUnomiError,
   systemAuthConfig,
   toUnomiTenantRequest,
   type UnomiTenant,
 } from '@/lib/tenant-api';
+import { rememberTenantApiKeys } from '@/lib/unomi-config';
 import type { Tenant, TenantRequest } from '@/services/client/TenantService';
 
 export type { Tenant, TenantRequest };
@@ -47,7 +49,10 @@ export default createHandler({
         auth,
         headers,
       });
-      return res.status(201).json(fromUnomiTenant(response.data));
+      const created = fromUnomiTenant(response.data);
+      const keys = await generateTenantApiKeys(created.tenantId);
+      rememberTenantApiKeys(created.tenantId, keys);
+      return res.status(201).json(created);
     } catch (error) {
       rethrowUnomiError(error, 'Failed to create tenant');
     }

@@ -5,6 +5,7 @@ docs/rules
 docs/conditions
 # SQLite database files
 /data/*.db
+.data/
 dist/
 
 # Playwright
@@ -19,3 +20,5 @@ scripts/.staging-state.json
 # Local env (secrets) — keep .env.example tracked
 .env.local
 .env*.local
+tsconfig.tsbuildinfo
+verification-assets/

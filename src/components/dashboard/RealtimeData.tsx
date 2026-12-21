@@ -218,7 +218,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   if (loading && !metrics) {
     return (
-      <Card>
+      <Card data-testid="dashboard-realtime-data">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-5 w-5" />
@@ -236,7 +236,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   if (error) {
     return (
-      <Card>
+      <Card data-testid="dashboard-realtime-data">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-5 w-5" />
@@ -259,7 +259,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
   }
 
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-full flex flex-col" data-testid="dashboard-realtime-data">
       <CardHeader className="flex-shrink-0">
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">

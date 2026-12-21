@@ -102,6 +102,10 @@ export async function createScope(scopeData: CreateScopeData): Promise<UnomiScop
   }
 }
 
+export async function updateScope(scopeData: CreateScopeData): Promise<UnomiScope> {
+  return createScope(scopeData);
+}
+
 export async function deleteScope(scopeId: string): Promise<void> {
   try {
     await axios.delete(`/api/cxs/scopes/${scopeId}`);
