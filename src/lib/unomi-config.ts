@@ -52,6 +52,82 @@ const REMEMBERED_TENANT_KEY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const tenantKeyCache = new Map<string, CachedTenantKeys>();
 const rememberedTenantKeys = new Map<string, CachedTenantKeys>();
+let rememberedTenantKeysLoaded = false;
+
+type PersistedTenantKeys = Record<
+  string,
+  { publicApiKey: string; privateApiKey: string }
+>;
+
+function tenantKeysPath(): string | null {
+  if (typeof window !== 'undefined') {
+    return null;
+  }
+  // Lazy require keeps this module safe for client bundles that only need supportsTenants.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const path = require('path') as typeof import('path');
+  const dir = process.env.INOYU_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
+  return path.join(dir, 'tenant-keys.json');
+}
+
+function loadRememberedTenantKeys(): void {
+  if (rememberedTenantKeysLoaded || typeof window !== 'undefined') {
+    return;
+  }
+  rememberedTenantKeysLoaded = true;
+  const file = tenantKeysPath();
+  if (!file) {
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs');
+    if (!fs.existsSync(file)) {
+      return;
+    }
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as PersistedTenantKeys;
+    for (const [tenantId, keys] of Object.entries(parsed || {})) {
+      if (keys?.publicApiKey && keys?.privateApiKey) {
+        rememberedTenantKeys.set(tenantId, {
+          publicApiKey: keys.publicApiKey,
+          privateApiKey: keys.privateApiKey,
+          expiresAt: Number.MAX_SAFE_INTEGER,
+        });
+      }
+    }
+  } catch {
+    // Ignore unreadable key files; login-as can regenerate.
+  }
+}
+
+function persistRememberedTenantKeys(): void {
+  const file = tenantKeysPath();
+  if (!file) {
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as typeof import('path');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const payload: PersistedTenantKeys = {};
+    rememberedTenantKeys.forEach((keys, tenantId) => {
+      if (keys.publicApiKey && keys.privateApiKey) {
+        payload[tenantId] = {
+          publicApiKey: keys.publicApiKey,
+          privateApiKey: keys.privateApiKey,
+        };
+      }
+    });
+    fs.writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch (error) {
+    console.error('Failed to persist tenant API keys:', error instanceof Error ? error.message : error);
+  }
+}
 
 function decodeSessionToken(req?: RequestWithCookies): DecodedToken | null {
   if (!req?.cookies) {
@@ -147,17 +223,20 @@ export function rememberTenantApiKeys(
   tenantId: string,
   keys: { publicApiKey: string; privateApiKey: string }
 ): void {
+  loadRememberedTenantKeys();
   rememberedTenantKeys.set(tenantId, {
     publicApiKey: keys.publicApiKey,
     privateApiKey: keys.privateApiKey,
-    expiresAt: Date.now() + REMEMBERED_TENANT_KEY_TTL_MS,
+    expiresAt: Number.MAX_SAFE_INTEGER,
   });
   setCachedTenantKeys(tenantId, keys);
+  persistRememberedTenantKeys();
 }
 
 export function getRememberedTenantApiKeys(
   tenantId: string
 ): { publicApiKey: string; privateApiKey: string } | null {
+  loadRememberedTenantKeys();
   const entry = rememberedTenantKeys.get(tenantId);
   if (!entry) {
     return null;
@@ -229,6 +308,7 @@ async function fetchTenantApiKeys(tenantId: string): Promise<TenantApiKeys | nul
         username: systemUser,
         password: systemPassword,
       },
+      headers: { 'X-Unomi-Tenant-Id': 'system' },
     });
 
     return extractApiKeysFromTenant(response.data ?? {});
@@ -242,6 +322,12 @@ async function getTenantApiKeys(tenantId: string): Promise<TenantApiKeys | null>
   const cached = getCachedTenantKeys(tenantId);
   if (cached?.publicApiKey && cached?.privateApiKey) {
     return cached;
+  }
+
+  const remembered = getRememberedTenantApiKeys(tenantId);
+  if (remembered) {
+    setCachedTenantKeys(tenantId, remembered);
+    return remembered;
   }
 
   const keys = await fetchTenantApiKeys(tenantId);

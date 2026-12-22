@@ -12,6 +12,7 @@ const Login: NextPage = () => {
   const [tenantId, setTenantId] = useState('');
   const [error, setError] = useState('');
   const [allowTenantLogin, setAllowTenantLogin] = useState(false);
+  const [needsTenantBootstrap, setNeedsTenantBootstrap] = useState(false);
   const [optionsLoaded, setOptionsLoaded] = useState(false);
   const { login } = useAuth();
   const router = useRouter();
@@ -20,8 +21,13 @@ const Login: NextPage = () => {
     fetch('/api/auth/login')
       .then(res => res.json())
       .then(data => {
+        if (data.needsSetup === true) {
+          router.replace('/setup');
+          return;
+        }
         const allow = data.allowTenantLogin === true;
         setAllowTenantLogin(allow);
+        setNeedsTenantBootstrap(data.supportsTenants === true && data.tenantsExist !== true);
         if (!allow) {
           setLoginType('admin');
         }
@@ -46,7 +52,8 @@ const Login: NextPage = () => {
         effectiveType === 'tenant' ? tenantId : undefined
       );
       if (success) {
-        router.push('/');
+        const next = typeof router.query.next === 'string' ? router.query.next : '/';
+        router.push(next.startsWith('/') ? next : '/');
       }
     } catch (error) {
       console.error('Login failed', error);
@@ -62,7 +69,7 @@ const Login: NextPage = () => {
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
             {t('Sign in to your account')}
           </h2>
-          {optionsLoaded && !allowTenantLogin && (
+          {optionsLoaded && needsTenantBootstrap && (
             <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
               {t('No tenants exist yet. Sign in as System Admin to create a tenant.')}
             </p>

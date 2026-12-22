@@ -4,7 +4,13 @@ import axios from 'axios';
 import { DecodedToken } from '@/lib/api-auth';
 import { createHandler } from '@/lib/api-middleware';
 import { getTenantUiCapabilities, hasAnyTenants } from '@/lib/tenant-bootstrap';
-import { DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD } from '@/config/env-defaults';
+import { verifyAdminCredentials as verifyAdminCredentialsFromEnv } from '@/lib/admin-credentials';
+import { getJwtSecret } from '@/lib/auth-security';
+import { needsFirstRunSetup } from '@/lib/bootstrap-admin';
+import {
+  isTenantLoginAvailable,
+  verifyOperatorCredentials,
+} from '@/lib/operator-directory';
 
 interface LoginRequestBody {
   email: string;
@@ -18,63 +24,59 @@ interface LoginRequestBody {
  * In production, this should check against a user database
  */
 async function verifyAdminCredentials(email: string, password: string): Promise<boolean> {
-  // TODO: Replace with actual admin user database check
-  // For now, check against environment variables or a hardcoded admin
-  const adminEmail = process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
-  const adminPassword = process.env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
-
-  return email === adminEmail && password === adminPassword;
+  return verifyAdminCredentialsFromEnv(email, password);
 }
 
 /**
- * Verify tenant user credentials
- * This validates the user against Unomi or a user database
- * Note: We use system credentials to verify the tenant exists, but don't store API keys in JWT
+ * Lab hatch: TENANT_AUTH_PASSWORD still allows a shared secret.
+ * TENANT_AUTH_USERS is imported once into the operator directory.
  */
-/* eslint-disable @typescript-eslint/no-unused-vars -- email/password reserved for future credential validation */
+function passwordMatchesConfigured(_tenantId: string, _email: string, password: string): boolean {
+  const shared = process.env.TENANT_AUTH_PASSWORD;
+  return Boolean(shared && shared.length > 0 && password === shared);
+}
+
 async function verifyTenantUserCredentials(
   tenantId: string,
   email: string,
   password: string
-): Promise<{ valid: boolean }> {
+): Promise<{ valid: boolean; message?: string; role?: string }> {
+  const directoryUser = verifyOperatorCredentials(email, password, {
+    loginType: 'tenant',
+    tenantId,
+  });
+  if (!directoryUser && !passwordMatchesConfigured(tenantId, email, password)) {
+    if (!isTenantLoginAvailable()) {
+      return {
+        valid: false,
+        message:
+          'Tenant login is not configured. Add a tenant user, or set TENANT_AUTH_PASSWORD or TENANT_AUTH_USERS.',
+      };
+    }
+    return { valid: false };
+  }
+
   try {
     const config = getUnomiConfig();
-
-    // Use system credentials to verify the tenant exists
-    // The app has trusted system-level access to Unomi
-    const response = await axios.get(
-      `${config.baseUrl}/cxs/tenants/${tenantId}`,
-      {
-        auth: {
-          username: config.systemUser,
-          password: config.systemPassword,
-        },
-      }
-    );
+    const response = await axios.get(`${config.baseUrl}/cxs/tenants/${tenantId}`, {
+      auth: {
+        username: config.systemUser,
+        password: config.systemPassword,
+      },
+      headers: { 'X-Unomi-Tenant-Id': 'system' },
+    });
 
     const tenant = response.data;
-
     if (!tenant || !tenant.tenantId) {
       return { valid: false };
     }
 
-    // TODO: Validate user credentials against tenant's user database
-    // For now, we'll accept any credentials if tenant exists
-    // In production, validate email/password against tenant users
-    // This could be:
-    // 1. Query Unomi for the user profile
-    // 2. Query a separate user database
-    // 3. Validate password (hashed)
-
-    // Note: We don't return API keys here - they will be fetched on-demand
-    // using system credentials when needed
-    return { valid: true };
+    return { valid: true, role: directoryUser?.role };
   } catch (error) {
     console.error('Error verifying tenant user credentials:', error);
     return { valid: false };
   }
 }
-/* eslint-enable @typescript-eslint/no-unused-vars */
 
 export default createHandler({
   methods: ['GET', 'POST'],
@@ -88,6 +90,9 @@ export default createHandler({
         systemAdminOnly: caps.systemAdminOnly,
         supportsTenants: caps.supportsTenants,
         showTenantAdminUi: caps.showTenantAdminUi,
+        tenantAuthConfigured: isTenantLoginAvailable(),
+        tenantsExist,
+        needsSetup: needsFirstRunSetup(),
       });
     }
 
@@ -114,9 +119,12 @@ export default createHandler({
       const tenantsExist = await hasAnyTenants();
       const caps = getTenantUiCapabilities(tenantsExist);
       if (!caps.allowTenantLogin) {
+        const message = !tenantsExist
+          ? 'No tenants exist yet. Sign in as System Admin to create a tenant.'
+          : 'Tenant login is not configured. Sign in as System Admin.';
         return res.status(403).json({
           success: false,
-          message: 'No tenants exist yet. Sign in as System Admin to create a tenant.',
+          message,
         });
       }
 
@@ -132,8 +140,11 @@ export default createHandler({
           email,
           admin: false,
           tenantId,
+          role: result.role,
         };
         isValid = true;
+      } else if (result.message) {
+        return res.status(503).json({ success: false, message: result.message });
       }
     } else {
       return res.status(400).json({ success: false, message: 'Invalid login type' });
@@ -145,7 +156,7 @@ export default createHandler({
 
     const token = sign(
       tokenPayload,
-      process.env.JWT_SECRET as string,
+      getJwtSecret(),
       { expiresIn: '24h' } // Extended expiration for better UX
     );
 

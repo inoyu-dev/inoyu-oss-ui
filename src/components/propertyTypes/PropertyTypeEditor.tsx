@@ -17,31 +17,37 @@ import PropertyTypeMetadata from './PropertyTypeMetadata';
 import PropertyTypeRangesConfig from './PropertyTypeRangesConfig';
 import PropertyTypeAdvancedConfig from './PropertyTypeAdvancedConfig';
 import type { PropertyTypeEditorProps } from './property-type-types';
+import { useAuth } from '@/contexts/AuthContext';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
-const DEFAULT_FORM_DATA: Partial<PropertyType> = {
-  metadata: {
-    id: '',
-    name: '',
-    description: '',
-    scope: 'systemscope',
-    tags: [],
-    systemTags: [],
-    enabled: true,
-    hidden: false,
-    readOnly: false,
-  },
-  target: 'profiles',
-  type: 'string',
-  defaultValue: '',
-  multivalued: false,
-  protected: false,
-  rank: 100,
-  mergeStrategy: 'defaultMergeStrategy',
-  numericRanges: [],
-  dateRanges: [],
-  ipRanges: [],
-  automaticMappingsFrom: [],
-};
+function defaultFormData(scope: string): Partial<PropertyType> {
+  return {
+    metadata: {
+      id: '',
+      name: '',
+      description: '',
+      scope,
+      tags: [],
+      systemTags: [],
+      enabled: true,
+      hidden: false,
+      readOnly: false,
+    },
+    target: 'profiles',
+    type: 'string',
+    defaultValue: '',
+    multivalued: false,
+    protected: false,
+    rank: 100,
+    mergeStrategy: 'defaultMergeStrategy',
+    numericRanges: [],
+    dateRanges: [],
+    ipRanges: [],
+    automaticMappingsFrom: [],
+  };
+}
 
 const PropertyTypeEditor: React.FC<PropertyTypeEditorProps> = ({
   propertyType,
@@ -50,7 +56,10 @@ const PropertyTypeEditor: React.FC<PropertyTypeEditorProps> = ({
   onSave,
 }) => {
   const { toast } = useToast();
-  const [formData, setFormData] = useState<Partial<PropertyType>>(DEFAULT_FORM_DATA);
+  const { user } = useAuth();
+  const [formData, setFormData] = useState<Partial<PropertyType>>(() =>
+    defaultFormData(resolveFormEntityScope({ userTenantId: undefined }) || ''),
+  );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [tagInput, setTagInput] = useState('');
@@ -58,12 +67,27 @@ const PropertyTypeEditor: React.FC<PropertyTypeEditorProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setFormData(propertyType ? { ...propertyType } : { ...DEFAULT_FORM_DATA });
+      const resolved =
+        resolveFormEntityScope({
+          existingScope: propertyType?.metadata?.scope,
+          userTenantId: user?.tenantId,
+        }) || '';
+      if (propertyType) {
+        setFormData({
+          ...propertyType,
+          metadata: {
+            ...propertyType.metadata,
+            scope: resolved || propertyType.metadata?.scope || '',
+          },
+        });
+      } else {
+        setFormData(defaultFormData(resolved));
+      }
       setError(null);
       setTagInput('');
       setSystemTagInput('');
     }
-  }, [isOpen, propertyType]);
+  }, [isOpen, propertyType, user?.tenantId]);
 
   const updateField = (field: string, value: unknown) => {
     setFormData((prev) => {
@@ -189,6 +213,11 @@ const PropertyTypeEditor: React.FC<PropertyTypeEditorProps> = ({
     }
     if (!formData.type && !formData.valueTypeId) {
       setError('Property type (type or valueTypeId) is required');
+      return false;
+    }
+    const scope = formData.metadata?.scope;
+    if (!scope?.trim() || (supportsTenants() && isPlaceholderTenantId(scope))) {
+      setError('A tenant scope is required');
       return false;
     }
     setError(null);

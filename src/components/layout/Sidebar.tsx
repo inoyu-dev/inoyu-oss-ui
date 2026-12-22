@@ -9,8 +9,10 @@ import {
 import { NavGroup, NavGroupProps } from './NavGroup';
 import { NavItemProps } from './NavItem';
 import TenantSwitcher from './TenantSwitcher';
+import { useAddOnNav } from '@/hooks/useAddOnNav';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useUnomiPlugins } from '@/hooks/useUnomiPlugins';
+import { addOnItemVisible, navNeedsAddOnCheck } from '@/lib/add-on-nav';
 import { FeatureFlags } from '@/config/feature-flags';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useNavigationRegistry } from '@/plugins/useNavigationRegistry';
@@ -33,6 +35,14 @@ const Sidebar: React.FC = () => {
   const { plugins: unomiPlugins, isLoading: unomiPluginsLoading } = useUnomiPlugins();
   const { isAdmin } = useAdmin();
   const { getNavigationExtensions } = useNavigationRegistry();
+  const needsAddOns = useMemo(() => {
+    const nav = getNavigationExtensions();
+    return navNeedsAddOnCheck([
+      ...Object.values(nav.items),
+      ...nav.groups.flatMap((group) => group.items),
+    ]);
+  }, [getNavigationExtensions]);
+  const addOnNav = useAddOnNav(needsAddOns);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const SCROLL_POSITION_KEY = 'sidebar-scroll-position';
@@ -126,6 +136,7 @@ const Sidebar: React.FC = () => {
           const flag = item.featureFlag as keyof FeatureFlags | undefined;
           if (flag === 'tenantAdmin' && !featureFlags.tenantAdmin) return false;
           if (!isUnomiPluginVisible(item)) return false;
+          if (!addOnItemVisible(addOnNav, item.addOn)) return false;
           return true;
         })
         .map(applyItemChecks);
@@ -151,6 +162,7 @@ const Sidebar: React.FC = () => {
         const injectedFlag = injectedItem.featureFlag as keyof FeatureFlags | undefined;
         if (injectedFlag && !featureFlags[injectedFlag]) continue;
         if (!isUnomiPluginVisible(injectedItem)) continue;
+        if (!addOnItemVisible(addOnNav, injectedItem.addOn)) continue;
         items.push(applyItemChecks(injectedItem));
       }
 
@@ -166,7 +178,7 @@ const Sidebar: React.FC = () => {
       const visibleItems = group.items.filter(item => !item.disabled);
       return visibleItems.length > 0;
     });
-  }, [featureFlags, unomiPlugins, unomiPluginsLoading, t, isAdmin, getNavigationExtensions]);
+  }, [featureFlags, unomiPlugins, unomiPluginsLoading, t, isAdmin, getNavigationExtensions, addOnNav]);
 
   // Restore scroll position after content is rendered
   useEffect(() => {

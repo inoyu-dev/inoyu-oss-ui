@@ -218,7 +218,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   if (loading && !metrics) {
     return (
-      <Card>
+      <Card data-testid="dashboard-realtime-data">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-5 w-5" />
@@ -236,7 +236,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   if (error) {
     return (
-      <Card>
+      <Card data-testid="dashboard-realtime-data">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-5 w-5" />
@@ -259,7 +259,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
   }
 
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-full flex flex-col" data-testid="dashboard-realtime-data">
       <CardHeader className="flex-shrink-0">
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -306,7 +306,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           </TabsList>
 
           <TabsContent value="events" className="mt-4 flex-1 min-h-0">
-            <div className="h-40">
+            <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={metrics?.hourlyEvents}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -336,7 +336,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           </TabsContent>
 
           <TabsContent value="geography" className="mt-4 flex-1 min-h-0">
-            <div className="h-40">
+            <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics?.geographicData}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -352,7 +352,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           </TabsContent>
 
           <TabsContent value="devices" className="mt-4 flex-1 min-h-0">
-            <div className="h-40">
+            <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -361,7 +361,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                     cy="50%"
                     labelLine={false}
                     label={({ device, percentage }) => `${device} (${percentage.toFixed(1)}%)`}
-                    outerRadius={80}
+                    outerRadius={100}
                     fill={getChartColor(0)}
                     dataKey="count"
                   >
@@ -376,7 +376,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           </TabsContent>
 
           <TabsContent value="types" className="mt-4 flex-1 min-h-0">
-            <div className="h-40">
+            <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={metrics?.eventTypes}>
                   <CartesianGrid strokeDasharray="3 3" />

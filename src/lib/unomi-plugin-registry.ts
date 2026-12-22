@@ -51,13 +51,14 @@ export function getRegisteredUnomiPlugins(): UnomiPluginProbe[] {
 
 /**
  * HTTP statuses that mean the JAX-RS resource is installed.
- * 404 / 405 typically mean the route is missing (bundle not deployed).
+ * 404 means the route is missing. 405 means the path exists but the probe
+ * method is not allowed, which still proves the bundle is deployed.
  */
-function isPresentStatus(status: number): boolean {
-  if (status === 404 || status === 405) {
+export function isPresentStatus(status: number): boolean {
+  if (status === 404) {
     return false;
   }
-  // 2xx / 3xx / 401 / 403 / 400 / 409 → endpoint exists
+  // 2xx / 3xx / 401 / 403 / 400 / 405 / 409 → endpoint exists
   return status >= 200 && status < 500;
 }
 
@@ -91,7 +92,10 @@ export async function probeUnomiPlugin(
       method: probe.method,
       url,
       data: probe.method === 'POST' ? probe.body ?? {} : undefined,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Unomi-Tenant-Id': config.tenantId || 'system',
+      },
       auth,
       timeout: 8_000,
       validateStatus: () => true,
@@ -121,7 +125,10 @@ export async function fetchUnomiPluginCatalog(
   try {
     const auth = await unomiAuth(path, req);
     const response = await axios.get(url, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Unomi-Tenant-Id': config.tenantId || 'system',
+      },
       auth,
       timeout: 8_000,
       validateStatus: () => true,

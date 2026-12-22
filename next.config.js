@@ -5,6 +5,7 @@ const nextConfig = {
   i18n,
   reactStrictMode: true,
   pageExtensions: ['ts', 'tsx', 'jsx', 'js'],
+  serverExternalPackages: ['node:sqlite'],
   // Next 16 defaults to Turbopack; keep webpack alias for `next build --webpack`.
   turbopack: {
     resolveAlias: {
@@ -16,11 +17,7 @@ const nextConfig = {
     return config;
   },
   env: {
-    TWITTER_CONSUMER_KEY: process.env.TWITTER_CONSUMER_KEY,
-    TWITTER_CONSUMER_SECRET: process.env.TWITTER_CONSUMER_SECRET,
-    TWITTER_ACCESS_TOKEN_KEY: process.env.TWITTER_ACCESS_TOKEN_KEY,
-    TWITTER_ACCESS_TOKEN_SECRET: process.env.TWITTER_ACCESS_TOKEN_SECRET,
-    // AI provider configuration
+    // AI provider configuration (OSS). Social OAuth belongs in Pro UI, not OSS.
     AI_PROVIDER: process.env.AI_PROVIDER,
     AI_MODEL: process.env.AI_MODEL,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
@@ -34,18 +31,6 @@ const nextConfig = {
     SLACK_CHANNEL_ID: process.env.SLACK_CHANNEL_ID,
     // Do not bake UNOMI_URL — runtime k8s/env must win for server-side health/proxy.
     NEXT_PUBLIC_UNOMI_URL: process.env.NEXT_PUBLIC_UNOMI_URL || 'http://localhost:8181',
-    FACEBOOK_APP_ID: process.env.FACEBOOK_APP_ID,
-    FACEBOOK_APP_SECRET: process.env.FACEBOOK_APP_SECRET,
-    FACEBOOK_ACCESS_TOKEN: process.env.FACEBOOK_ACCESS_TOKEN,
-    FACEBOOK_PAGE_ID: process.env.FACEBOOK_PAGE_ID,
-
-    INSTAGRAM_USERNAME: process.env.INSTAGRAM_USERNAME,
-    INSTAGRAM_PASSWORD: process.env.INSTAGRAM_PASSWORD,
-    INSTAGRAM_HASHTAG: process.env.INSTAGRAM_HASHTAG,
-
-    TWITTER_CLIENT_KEY: process.env.TWITTER_CLIENT_KEY,
-    TWITTER_CLIENT_SECRET: process.env.TWITTER_CLIENT_SECRET,
-    TWITTER_BEARER_TOKEN: process.env.TWITTER_BEARER_TOKEN,
 
     SESSION_SECRET: process.env.SESSION_SECRET,
     NEXT_PUBLIC_BASE_URL: process.env.NEXT_PUBLIC_BASE_URL,
@@ -58,16 +43,8 @@ const nextConfig = {
     // API keys are now dynamically resolved from Unomi at startup
     UNOMI_TENANT_ID: process.env.UNOMI_TENANT_ID, // Still needed as input to identify which tenant to use
     UNOMI_CALLBACK_ALLOWED_ENDPOINTS: process.env.UNOMI_CALLBACK_ALLOWED_ENDPOINTS,
-    
-    SLACK_SIGNING_SECRET: process.env.SLACK_SIGNING_SECRET,
-    SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN,
-    SLACK_CHANNEL_ID: process.env.SLACK_CHANNEL_ID,
 
-    ZENDESK_SUBDOMAIN: process.env.ZENDESK_SUBDOMAIN,
-    ZENDESK_EMAIL: process.env.ZENDESK_EMAIL,
-    ZENDESK_API_TOKEN: process.env.ZENDESK_API_TOKEN,
-    ZENDESK_CLIENT_ID: process.env.ZENDESK_CLIENT_ID,
-    ZENDESK_CLIENT_SECRET: process.env.ZENDESK_CLIENT_SECRET,
+    SLACK_SIGNING_SECRET: process.env.SLACK_SIGNING_SECRET,
   },
   async rewrites() {
     return [

@@ -7,6 +7,7 @@ export interface DecodedToken extends JwtPayload {
   admin?: boolean;
   // Tenant user information
   tenantId?: string;
+  role?: string;
   tenantApiKey?: string; // For future use - API key for tenant operations
   // External login information
   external?: boolean; // Indicates this token came from an external system

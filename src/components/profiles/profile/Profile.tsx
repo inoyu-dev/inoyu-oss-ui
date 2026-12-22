@@ -5,21 +5,15 @@ import { User, Map, Calendar } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
-import { getUnomiProfile, UnomiEvent, queryAggregate, deleteProfile } from '@/services/client/UnomiClientService';
+import { getUnomiProfile, getProfileEvents, deleteProfile } from '@/services/client/UnomiClientService';
 import { EventList } from '@/components/events/EventList';
-import { AggregationQueryBuilder } from '@/services/shared/AggregationQueryBuilder';
-import { ConditionTarget } from '@/services/shared/types';
 import { ProfilePropertiesViewer } from './ProfilePropertiesViewer';
+import { ProfileConsentViewer } from './ProfileConsentViewer';
+import { useComponentRegistry } from '@/plugins/useComponentRegistry';
 import { getChartColor } from '@/lib/chartColors';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useRouter } from 'next/router';
-// Define types for our data structures
-interface TimelineData {
-  date: string;
-  events: number;
-  interactions: number;
-}
 
 interface SegmentData {
   name: string;
@@ -57,35 +51,21 @@ interface UnomiProfile {
   };
 }
 
-// Mock data generators
-const generateTimelineData = (): TimelineData[] => [...Array(10)].map((_, i) => ({
-  date: new Date(2024, 0, i + 1).toISOString().split('T')[0],
-  events: Math.floor(Math.random() * 10) + 1,
-  interactions: Math.floor(Math.random() * 20) + 5,
-}));
-
-const generateSegmentData = (): SegmentData[] => [
-  { name: 'High Value', value: 400 },
-  { name: 'Medium Value', value: 300 },
-  { name: 'Low Value', value: 200 },
-  { name: 'At Risk', value: 100 },
-];
-
-const generateChannelData = (): ChannelData[] => [...Array(5)].map((_, i) => ({
-  channel: ['Email', 'Social', 'Web', 'Mobile', 'In-store'][i],
-  interactions: Math.floor(Math.random() * 1000) + 100,
-}));
-
 interface UnomiProfileDashboardProps {
   profileId: string;
 }
 
 const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId }) => {
   const { t } = useTranslation('common');
+  const { getComponent } = useComponentRegistry();
+  const WishlistTabTrigger = getComponent<Record<string, never>>('profiles/wishlistTabTrigger');
+  const WishlistTabContent = getComponent<{ profileId: string }>('profiles/wishlistTabContent');
+  const PersonaAffinityTabTrigger = getComponent<Record<string, never>>('profiles/personaAffinityTabTrigger');
+  const PersonaAffinityTabContent = getComponent<{ profileId: string }>('profiles/personaAffinityTabContent');
+  const SessionReplayLink = getComponent<{ profileId: string }>('profiles/sessionReplayLink');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UnomiProfile | null>(null);
-  const [timelineData, setTimelineData] = useState<TimelineData[]>([]);
   const [segmentData, setSegmentData] = useState<SegmentData[]>([]);
   const [channelData, setChannelData] = useState<ChannelData[]>([]);
   const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -106,172 +86,50 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
           setError(t('Profile not found'));
           return;
         }
-        
-        // Add mock consent data for testing if not present
-        if (!profileData.consent) {
-          profileData.consent = {
-            analytics: {
-              status: 'granted',
-              lastUpdate: new Date().toISOString(),
-              purpose: 'Website analytics and performance monitoring',
-              legalBasis: 'Legitimate interest'
-            },
-            marketing: {
-              status: 'granted',
-              lastUpdate: new Date(Date.now() - 86400000).toISOString(), // 1 day ago
-              expiration: new Date(Date.now() + 365 * 86400000).toISOString(), // 1 year from now
-              purpose: 'Email marketing and promotional communications',
-              legalBasis: 'Consent'
-            },
-            cookies: {
-              status: 'granted',
-              lastUpdate: new Date(Date.now() - 259200000).toISOString(), // 3 days ago
-              purpose: 'Essential and functional cookies',
-              legalBasis: 'Legitimate interest'
-            }
-          };
-        }
-        
+
         setProfile(profileData);
         setError(null);
 
-        // Only set the visualization data after we have the profile
-        setTimelineData(generateTimelineData());
-        setSegmentData(generateSegmentData());
-        setChannelData(generateChannelData());
+        const segments = Array.isArray(profileData.segments) ? profileData.segments : [];
+        setSegmentData(
+          segments.length > 0
+            ? segments.map((name) => ({ name: String(name), value: 1 }))
+            : []
+        );
+        try {
+          const events = await getProfileEvents(
+            {
+              type: 'eventPropertyCondition',
+              parameterValues: {
+                propertyName: 'profileId',
+                comparisonOperator: 'equals',
+                propertyValue: profileId,
+              },
+            },
+            200
+          );
+          const counts: Record<string, number> = {};
+          for (const event of events) {
+            const channel = event.scope || event.eventType || 'unknown';
+            counts[channel] = (counts[channel] ?? 0) + 1;
+          }
+          setChannelData(
+            Object.entries(counts).map(([channel, interactions]) => ({ channel, interactions }))
+          );
+        } catch (channelError) {
+          console.warn('Could not load channel events:', channelError);
+          setChannelData([]);
+        }
       } catch (err) {
         console.error('Error in fetchProfile:', err);
         setError(err instanceof Error ? err.message : t('Failed to load profile'));
       } finally {
-        console.log('Setting loading to false');
         setLoading(false);
       }
     }
 
     fetchProfile();
     // Intentionally omit `t` — i18n identity churn retriggers fetch and sticks loading.
-  }, [profileId]);
-
-  // Add new effect for timeline data
-  useEffect(() => {
-    if (!profileId) return;
-
-    async function fetchTimelineData() {
-
-      // Example 1: Date histogram of sessions by newcomers
-      const sessionsByNewcomers = new AggregationQueryBuilder('date', ConditionTarget.SESSION, 'timeStamp')
-        .withDateHistogram('1d', 'yyyy-MM-dd')
-        .withAndCondition([
-          {
-            type: 'sessionPropertyCondition',
-            parameterValues: {
-              propertyName: 'scope',
-              comparisonOperator: 'equals',
-              propertyValue: 'acme'
-            }
-          },
-          {
-            type: 'sessionPropertyCondition',
-            parameterValues: {
-              propertyName: 'profile.properties.nbOfVisits',
-              comparisonOperator: 'equals',
-              propertyValueInteger: 1
-            }
-          }
-        ])
-        .build();
-
-      // Example 2: Profile birth date ranges
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const profilesByAge = new AggregationQueryBuilder('date', ConditionTarget.PROFILE, 'properties.birthDate')
-        .withDateRanges([
-          {
-            key: 'After 2009',
-            from: 'now-10y/y',
-            to: undefined
-          },
-          {
-            key: 'Between 1999 and 2009',
-            from: 'now-20y/y',
-            to: 'now-10y/y'
-          }
-        ])
-        .build();
-
-      // Example 3: Profile visits numeric ranges
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const profilesByVisits = new AggregationQueryBuilder('numeric', ConditionTarget.PROFILE, 'properties.nbOfVisits')
-        .withNumericRanges([
-          {
-            key: 'Less than 5',
-            from: undefined,
-            to: 5
-          },
-          {
-            key: 'Between 5 and 10',
-            from: 5,
-            to: 10
-          }
-        ])
-        .build();
-
-      // Using with the queryAggregate function
-      const result = await queryAggregate(sessionsByNewcomers);
-      delete result._all;
-      delete result._filtered
-      console.log('sessionByNewcomers aggregation result: ', result);
-
-      try {
-        // Fetch events count
-        const eventsData = await queryAggregate(
-          new AggregationQueryBuilder('date', ConditionTarget.EVENT, 'timeStamp')
-            .withDateHistogram('1d', 'yyyy-MM-dd')
-            .withAndCondition([{
-              type: 'eventPropertyCondition',
-              parameterValues: {
-                propertyName: 'profileId',
-                comparisonOperator: 'equals',
-                propertyValue: profileId
-              }
-            }])
-            .build()
-        );
-
-        delete eventsData._all;
-        delete eventsData._filtered;
-
-        // Fetch sessions count
-        const sessionsData = await queryAggregate(
-          new AggregationQueryBuilder('date', ConditionTarget.SESSION, 'timeStamp')
-            .withDateHistogram('1d', 'yyyy-MM-dd')
-            .withAndCondition([{
-              type: 'sessionPropertyCondition',
-              parameterValues: {
-                propertyName: 'profileId',
-                comparisonOperator: 'equals',
-                propertyValue: profileId
-              }
-            }])
-            .build()
-        );
-
-        delete sessionsData._all;
-        delete sessionsData._filtered;
-
-        // Combine the data
-        const combinedData = Object.entries(eventsData).map(([key, value]) => ({
-          date: key,
-          events: value,
-          interactions: sessionsData[key] || 0
-        }));
-
-        setTimelineData(combinedData);
-      } catch (err) {
-        console.error('Error fetching timeline data:', err);
-      }
-    }
-
-    fetchTimelineData();
   }, [profileId]);
 
   console.log('Current state:', { loading, error, profile });
@@ -345,7 +203,10 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
 
   return (
     <div className="p-4 space-y-4" data-testid="profile-detail">
-      <h1 className="text-2xl font-bold mb-4">{t('Profile Dashboard')}</h1>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">{t('Profile Dashboard')}</h1>
+        {SessionReplayLink ? <SessionReplayLink profileId={profileId} /> : null}
+      </div>
 
       <div className="grid grid-cols-3 gap-4">
         <Card>
@@ -373,8 +234,16 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
             <CardTitle>{t('Engagement Score')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-4xl font-bold text-center">87</div>
-            <p className="text-center text-success">{t('High Engagement')}</p>
+            <div className="text-4xl font-bold text-center">
+              {profile.properties.engagementScore != null
+                ? String(profile.properties.engagementScore)
+                : '—'}
+            </div>
+            <p className="text-center text-muted-foreground text-sm">
+              {profile.properties.engagementScore != null
+                ? t('From profile properties')
+                : t('No engagement score on this profile')}
+            </p>
           </CardContent>
         </Card>
 
@@ -383,39 +252,44 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
             <CardTitle>{t('Lifetime Value')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-4xl font-bold text-center">$3,250</div>
-            <p className="text-center text-info">{t('Top 10% of customers')}</p>
+            <div className="text-4xl font-bold text-center">
+              {profile.properties.lifetimeValue != null
+                ? `$${Number(profile.properties.lifetimeValue).toLocaleString()}`
+                : '—'}
+            </div>
+            <p className="text-center text-muted-foreground text-sm">
+              {profile.properties.lifetimeValue != null
+                ? t('From profile properties')
+                : t('No lifetime value on this profile')}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      <Tabs defaultValue="timeline">
+      <Tabs defaultValue="properties">
         <TabsList>
-          <TabsTrigger value="timeline">{t('Timeline')}</TabsTrigger>
-          <TabsTrigger value="segments">{t('Segments')}</TabsTrigger>
-          <TabsTrigger value="channels">{t('Channel Performance')}</TabsTrigger>
           <TabsTrigger value="properties">{t('Properties')}</TabsTrigger>
+          <TabsTrigger value="segments">{t('Segments')}</TabsTrigger>
+          <TabsTrigger value="consent">{t('Consent')}</TabsTrigger>
+          <TabsTrigger value="channels">{t('Channel Performance')}</TabsTrigger>
+          <TabsTrigger value="events">{t('Events')}</TabsTrigger>
+          {PersonaAffinityTabTrigger ? <PersonaAffinityTabTrigger /> : null}
+          {WishlistTabTrigger ? <WishlistTabTrigger /> : null}
         </TabsList>
 
-        <TabsContent value="timeline">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('Interaction Timeline')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={timelineData}>
-                  <XAxis dataKey="date" />
-                  <YAxis yAxisId="left" />
-                  <YAxis yAxisId="right" orientation="right" />
-                  <Tooltip />
-                  <Legend />
-                  <Line yAxisId="left" type="monotone" dataKey="events" stroke={getChartColor(0)} name="Events" />
-                  <Line yAxisId="right" type="monotone" dataKey="interactions" stroke={getChartColor(1)} name="Interactions" />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+        <TabsContent value="events">
+          <EventList
+            condition={{
+              type: 'eventPropertyCondition',
+              parameterValues: {
+                propertyName: 'profileId',
+                comparisonOperator: 'equals',
+                propertyValue: profileId,
+              },
+            }}
+            limit={10}
+            defaultRefreshInterval={30000}
+          />
         </TabsContent>
 
         <TabsContent value="segments">
@@ -424,14 +298,31 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
               <CardTitle>{t('Customer Segmentation')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie dataKey="value" data={segmentData} fill={getChartColor(0)} label />
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+              {segmentData.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('No segments on this profile')}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {segmentData.map((s) => (
+                    <li key={s.name} className="text-sm rounded-md border px-3 py-2">
+                      {s.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="consent">
+          {profile.consent && Object.keys(profile.consent).length > 0 ? (
+            <ProfileConsentViewer consent={profile.consent} />
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-sm text-muted-foreground">
+                {t('No consent records on this profile')}
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="channels">
@@ -440,40 +331,40 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
               <CardTitle>{t('Channel Performance')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <ScatterChart>
-                  <XAxis dataKey="channel" name="Channel" />
-                  <YAxis dataKey="interactions" name="Interactions" />
-                  <ZAxis range={[100, 1000]} />
-                  <Tooltip cursor={{ strokeDasharray: '3 3' }} />
-                  <Legend />
-                  <Scatter name="Channel Performance" data={channelData} fill={getChartColor(0)} />
-                </ScatterChart>
-              </ResponsiveContainer>
+              {channelData.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('Channel metrics appear when event aggregates are available')}
+                </p>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <ScatterChart>
+                    <XAxis dataKey="channel" name="Channel" />
+                    <YAxis dataKey="interactions" name="Interactions" />
+                    <ZAxis range={[100, 1000]} />
+                    <Tooltip cursor={{ strokeDasharray: '3 3' }} />
+                    <Legend />
+                    <Scatter name="Channel Performance" data={channelData} fill={getChartColor(0)} />
+                  </ScatterChart>
+                </ResponsiveContainer>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="properties">
-          <ProfilePropertiesViewer properties={profile.properties} />
+          <ProfilePropertiesViewer
+            properties={profile.properties || {}}
+            profileId={profileId}
+            onSaved={(next) =>
+              setProfile((prev) =>
+                prev ? { ...prev, properties: next as UnomiProfile['properties'] } : prev
+              )
+            }
+          />
         </TabsContent>
+        {PersonaAffinityTabContent ? <PersonaAffinityTabContent profileId={profileId} /> : null}
+        {WishlistTabContent ? <WishlistTabContent profileId={profileId} /> : null}
       </Tabs>
-
-      <EventList
-        condition={{
-          type: 'eventPropertyCondition',
-          parameterValues: {
-            propertyName: 'profileId',
-            comparisonOperator: 'equals',
-            propertyValue: profileId
-          }
-        }}
-        limit={5}
-        defaultRefreshInterval={30000}
-        onEventsLoaded={(events: UnomiEvent[]) => {
-          console.log('Events loaded:', events);
-        }}
-      />
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogTrigger asChild>

@@ -1,5 +1,4 @@
 import React, { createContext, useState, useContext, useEffect, ReactNode } from 'react';
-import { useRouter } from 'next/router';
 
 export interface User {
   name?: string;
@@ -28,12 +27,11 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
 
   useEffect(() => {
     const checkUser = async () => {
       try {
-        const res = await fetch('/api/auth/user');
+        const res = await fetch('/api/auth/user', { cache: 'no-store' });
         if (res.ok) {
           const userData: User = await res.json();
           setUser(userData);
@@ -108,10 +106,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setUser(null);
     localStorage.removeItem('token');
     localStorage.removeItem('admin_tenant_context');
-    // Clear the auth cookie by calling logout endpoint
-    fetch('/api/auth/logout', { method: 'POST' }).finally(() => {
-      router.push('/login');
-    });
+    // Document navigation so the browser applies the cleared cookies.
+    window.location.assign('/api/auth/logout');
   };
 
   const value: AuthContextType = {

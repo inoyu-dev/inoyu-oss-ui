@@ -16,6 +16,56 @@ import {
   rememberTenantApiKeys,
 } from '@/lib/unomi-config';
 
+type TenantKeys = { publicApiKey: string; privateApiKey: string };
+
+const pendingTenantKeys = new Map<string, Promise<TenantKeys>>();
+
+async function privateKeyAccepted(tenantId: string, privateApiKey: string): Promise<boolean | null> {
+  const { config } = systemAuthConfig();
+  try {
+    const response = await axios.post(
+      `${config.baseUrl}/cxs/profiles/search`,
+      { condition: { type: 'matchAllCondition' }, offset: 0, limit: 1 },
+      {
+        auth: { username: tenantId, password: privateApiKey },
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 8000,
+        validateStatus: () => true,
+      }
+    );
+    if (response.status === 401 || response.status === 403) {
+      return false;
+    }
+    if (response.status >= 500) {
+      return null;
+    }
+    return true;
+  } catch {
+    return null;
+  }
+}
+
+function keysForLoginAs(tenantId: string, tenantBody: UnomiTenant): Promise<TenantKeys> {
+  const pending = pendingTenantKeys.get(tenantId);
+  if (pending) {
+    return pending;
+  }
+  const created = (async () => {
+    const remembered = getRememberedTenantApiKeys(tenantId) || extractRawApiKeys(tenantBody);
+    if (remembered && (await privateKeyAccepted(tenantId, remembered.privateApiKey)) !== false) {
+      rememberTenantApiKeys(tenantId, remembered);
+      return remembered;
+    }
+    const keys = await generateTenantApiKeys(tenantId);
+    rememberTenantApiKeys(tenantId, keys);
+    return keys;
+  })().finally(() => {
+    pendingTenantKeys.delete(tenantId);
+  });
+  pendingTenantKeys.set(tenantId, created);
+  return created;
+}
+
 export default createHandler({
   methods: ['POST'],
   handler: async (req, res: NextApiResponse) => {
@@ -33,12 +83,7 @@ export default createHandler({
         { auth, headers }
       );
       const tenant = fromUnomiTenant(tenantResponse.data);
-
-      let keys = getRememberedTenantApiKeys(tenantId) || extractRawApiKeys(tenantResponse.data);
-      if (!keys) {
-        keys = await generateTenantApiKeys(tenantId);
-      }
-      rememberTenantApiKeys(tenantId, keys);
+      const keys = await keysForLoginAs(tenantId, tenantResponse.data);
 
       // Cookie values must be URI-encoded — raw JSON quotes break browser/Next cookie parsing.
       const tenantContext = encodeURIComponent(

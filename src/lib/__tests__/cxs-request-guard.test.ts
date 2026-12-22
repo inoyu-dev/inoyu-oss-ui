@@ -35,6 +35,9 @@ describe('isUnomiSystemEndpoint', () => {
     expect(isUnomiSystemEndpoint('/cxs/system/info')).toBe(true);
     expect(isUnomiSystemEndpoint('/cxs/segments')).toBe(false);
     expect(isUnomiSystemEndpoint('/cxs/profiles')).toBe(false);
+    expect(isUnomiSystemEndpoint('/cxs/groovyActions')).toBe(true);
+    expect(isUnomiSystemEndpoint('/cxs/importConfiguration')).toBe(true);
+    expect(isUnomiSystemEndpoint('/cxs/exportConfiguration')).toBe(true);
   });
 });
 

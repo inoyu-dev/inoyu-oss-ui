@@ -109,3 +109,40 @@ export async function getAllPersonas(): Promise<UnomiPersonaListItem[]> {
     throw error;
   }
 }
+
+export async function savePersona(persona: {
+  itemId: string;
+  itemType?: string;
+  properties?: Record<string, unknown>;
+  segments?: string[];
+  scores?: Record<string, number>;
+}): Promise<UnomiPersonaListItem> {
+  try {
+    if (persona.itemId) {
+      await axios.put(`/api/cxs/profiles/personas/${encodeURIComponent(persona.itemId)}`, null, {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        validateStatus: (status) => status < 500,
+      });
+    }
+    const response = await axios.post<UnomiPersonaListItem>('/api/cxs/profiles/personas', {
+      itemId: persona.itemId,
+      itemType: 'persona',
+      properties: persona.properties ?? {},
+      segments: persona.segments ?? [],
+      scores: persona.scores ?? {},
+    });
+    return { ...response.data, id: response.data.itemId || persona.itemId };
+  } catch (error) {
+    console.error('Error saving persona:', error);
+    throw error;
+  }
+}
+
+export async function deletePersona(personaId: string): Promise<void> {
+  try {
+    await axios.delete(`/api/cxs/profiles/personas/${encodeURIComponent(personaId)}`);
+  } catch (error) {
+    console.error('Error deleting persona:', error);
+    throw error;
+  }
+}

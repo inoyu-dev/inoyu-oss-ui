@@ -12,6 +12,10 @@ import { useRegisteredComponent } from '@/plugins/useRegisteredComponent';
 import { EntityBuilderDialog } from '@/components/shared/EntityBuilderDialog';
 import { UnomiEntityBasicFields } from '@/components/shared/UnomiEntityBasicFields';
 import { useSaveEntity } from '@/hooks/useSaveEntity';
+import { useAuth } from '@/contexts/AuthContext';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
 interface ScoringBuilderProps {
   scoring?: UnomiScoring | null;
@@ -22,11 +26,12 @@ interface ScoringBuilderProps {
 
 export default function ScoringBuilder({ scoring, isOpen, onClose, onSave }: ScoringBuilderProps) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const ResolvedConditionBuilder = useRegisteredComponent<ConditionBuilderProps>('conditions/ConditionBuilder', ConditionBuilder);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [enabled, setEnabled] = useState(true);
-  const [scope, setScope] = useState('systemscope');
+  const [scope, setScope] = useState('');
   const [elements, setElements] = useState<Array<{ condition: Condition; value: number }>>([]);
 
   const { save, saving } = useSaveEntity({
@@ -44,7 +49,13 @@ export default function ScoringBuilder({ scoring, isOpen, onClose, onSave }: Sco
       },
       elements,
     }),
-    validate: () => (!name.trim() ? t('Scoring name is required') : null),
+    validate: () => {
+      if (!name.trim()) return t('Scoring name is required');
+      if (!scope.trim() || (supportsTenants() && isPlaceholderTenantId(scope))) {
+        return 'A tenant scope is required';
+      }
+      return null;
+    },
     create: createScoring,
     update: updateScoring,
     isEditing: !!scoring,
@@ -53,20 +64,25 @@ export default function ScoringBuilder({ scoring, isOpen, onClose, onSave }: Sco
   });
 
   useEffect(() => {
+    const resolved =
+      resolveFormEntityScope({
+        existingScope: scoring?.scope || scoring?.metadata?.scope,
+        userTenantId: user?.tenantId,
+      }) || '';
     if (scoring) {
       setName(scoring.metadata.name || '');
       setDescription(scoring.metadata.description || '');
       setEnabled(scoring.metadata.enabled ?? true);
-      setScope(scoring.scope || 'systemscope');
+      setScope(resolved);
       setElements(scoring.elements || []);
     } else {
       setName('');
       setDescription('');
       setEnabled(true);
-      setScope('systemscope');
+      setScope(resolved);
       setElements([]);
     }
-  }, [scoring, isOpen]);
+  }, [scoring, isOpen, user?.tenantId]);
 
   const addElement = () => {
     const newCondition = { type: 'matchAllCondition', parameterValues: {} };

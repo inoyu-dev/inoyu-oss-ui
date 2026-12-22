@@ -76,11 +76,43 @@ const ActiveTenantBanner: React.FC = () => {
       return;
     }
     const path = router.pathname;
-    if (path === '/tenants' || path === '/login') {
+    if (path === '/tenants' || path === '/login' || path === '/users' || path === '/setup') {
       return;
     }
     redirectedRef.current = true;
-    void router.replace('/tenants');
+    let cancelled = false;
+    // The cookie can be set after the first config read (login-as, tests).
+    // Confirm there is still no tenant before leaving the page.
+    void (async () => {
+      try {
+        const res = await fetch('/api/config/tenant');
+        if (cancelled) {
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json()) as TenantConfigResponse;
+          const tenant = data.activeTenant?.tenantId
+            ? data.activeTenant
+            : data.tenantId
+              ? { tenantId: data.tenantId, source: 'default' as const }
+              : null;
+          if (tenant?.tenantId) {
+            setActiveTenant(tenant);
+            redirectedRef.current = false;
+            return;
+          }
+        }
+      } catch {
+        // Send the admin to tenant selection when the check cannot run.
+      }
+      if (!cancelled) {
+        void router.replace('/tenants');
+      }
+    })();
+    return () => {
+      cancelled = true;
+      redirectedRef.current = false;
+    };
   }, [
     loaded,
     flagsLoading,

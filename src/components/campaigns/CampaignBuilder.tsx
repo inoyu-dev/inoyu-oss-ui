@@ -12,6 +12,10 @@ import GoalSelector from '@/components/goals/GoalSelector';
 import { useTranslation } from 'react-i18next';
 import { ConditionBuilder, type ConditionBuilderProps } from '@/components/conditions';
 import { useRegisteredComponent } from '@/plugins/useRegisteredComponent';
+import { useAuth } from '@/contexts/AuthContext';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
 interface CampaignBuilderProps {
   campaign?: UnomiCampaign | null;
@@ -22,11 +26,12 @@ interface CampaignBuilderProps {
 
 export default function CampaignBuilder({ campaign, isOpen, onClose, onSave }: CampaignBuilderProps) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const ResolvedConditionBuilder = useRegisteredComponent<ConditionBuilderProps>('conditions/ConditionBuilder', ConditionBuilder);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [enabled, setEnabled] = useState(true);
-  const [scope, setScope] = useState('systemscope');
+  const [scope, setScope] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [timezone, setTimezone] = useState('UTC');
@@ -61,7 +66,13 @@ export default function CampaignBuilder({ campaign, isOpen, onClose, onSave }: C
       }
       return campaignData;
     },
-    validate: () => (!name.trim() ? 'Campaign name is required' : null),
+    validate: () => {
+      if (!name.trim()) return 'Campaign name is required';
+      if (!scope.trim() || (supportsTenants() && isPlaceholderTenantId(scope))) {
+        return 'A tenant scope is required';
+      }
+      return null;
+    },
     create: createCampaign,
     update: updateCampaign,
     isEditing: !!campaign,
@@ -70,11 +81,16 @@ export default function CampaignBuilder({ campaign, isOpen, onClose, onSave }: C
   });
 
   useEffect(() => {
+    const resolved =
+      resolveFormEntityScope({
+        existingScope: campaign?.scope || campaign?.metadata?.scope,
+        userTenantId: user?.tenantId,
+      }) || '';
     if (campaign) {
       setName(campaign.metadata.name || '');
       setDescription(campaign.metadata.description || '');
       setEnabled(campaign.metadata.enabled ?? true);
-      setScope(campaign.scope || 'systemscope');
+      setScope(resolved);
       setStartDate(campaign.startDate ? new Date(campaign.startDate).toISOString().slice(0, 16) : '');
       setEndDate(campaign.endDate ? new Date(campaign.endDate).toISOString().slice(0, 16) : '');
       setTimezone(campaign.timezone || 'UTC');
@@ -86,7 +102,7 @@ export default function CampaignBuilder({ campaign, isOpen, onClose, onSave }: C
       setName('');
       setDescription('');
       setEnabled(true);
-      setScope('systemscope');
+      setScope(resolved);
       setStartDate('');
       setEndDate('');
       setTimezone('UTC');
@@ -95,7 +111,7 @@ export default function CampaignBuilder({ campaign, isOpen, onClose, onSave }: C
       setCost(undefined);
       setCurrency('USD');
     }
-  }, [campaign, isOpen]);
+  }, [campaign, isOpen, user?.tenantId]);
 
   return (
     <EntityBuilderDialog open={isOpen} onOpenChange={onClose} title={campaign ? t('Edit Campaign') : t('Create Campaign')} onSave={save} saving={saving} onCancel={onClose}>

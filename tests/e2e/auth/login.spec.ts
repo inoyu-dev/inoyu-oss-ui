@@ -80,7 +80,7 @@ test.describe('Authentication', () => {
 
   test('should redirect to login when accessing protected route without auth', async ({ page }) => {
     await AuthHelpers.safeGoto(page, '/profiles');
-    await expect(page).toHaveURL('/login');
+    await expect(page).toHaveURL(/\/login(\?.*)?$/);
   });
 
   test('should allow tenant login type selection', async ({ page }) => {

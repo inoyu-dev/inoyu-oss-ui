@@ -27,7 +27,7 @@ export class AuthHelpers {
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
         const retryable =
-          /NS_BINDING_ABORTED|NS_ERROR_FAILURE|NS_ERROR_CONNECTION_REFUSED|frame was detached|Navigation interrupted|net::ERR_ABORTED|ERR_CONNECTION_REFUSED|Target closed/i.test(
+          /NS_BINDING_ABORTED|NS_ERROR_FAILURE|NS_ERROR_CONNECTION_REFUSED|frame was detached|Frame load interrupted|interrupted by another navigation|Navigation interrupted|net::ERR_ABORTED|ERR_CONNECTION_REFUSED|Target closed/i.test(
             msg
           );
         if (!retryable || attempt === attempts) {
@@ -168,19 +168,48 @@ export class AuthHelpers {
     }
     await submitButton.click();
 
-    await page.waitForURL(
-      (url) => {
-        const path = url.pathname;
-        return path === '/' || path === '/tenants';
-      },
-      { timeout: 15000 }
-    );
+    const reachedApp = async () => {
+      await page.waitForURL(
+        (url) => {
+          const path = url.pathname;
+          return path === '/' || path === '/tenants';
+        },
+        { timeout: 15000 }
+      );
+    };
+    try {
+      await reachedApp();
+    } catch (err) {
+      if (!page.url().includes('/login')) {
+        throw err;
+      }
+      await submitButton.click();
+      await reachedApp();
+    }
     await page.waitForLoadState('domcontentloaded');
 
     await this.ensureActiveTenant(page);
-    await this.safeGoto(page, '/');
+    await this.openDashboard(page);
+  }
+
+  static async openDashboard(page: Page): Promise<void> {
     const dashboard = page.locator('[data-testid="dashboard"]');
-    await dashboard.waitFor({ state: 'visible', timeout: 15000 });
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await this.safeGoto(page, '/');
+      const path = new URL(page.url()).pathname;
+      if (path !== '/') {
+        lastError = new Error(`Home navigation landed on ${path}`);
+        continue;
+      }
+      try {
+        await dashboard.waitFor({ state: 'visible', timeout: 15000 });
+        return;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError;
   }
 
   static async logout(page: Page): Promise<void> {
@@ -191,18 +220,35 @@ export class AuthHelpers {
       .first();
 
     if (await logoutButton.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await page.locator('nextjs-portal').evaluateAll((nodes) => {
+        nodes.forEach((node) => node.remove());
+      }).catch(() => undefined);
       await logoutButton.click();
-      await page.waitForURL('/login', { timeout: 15000, waitUntil: 'domcontentloaded' });
+      try {
+        await page.waitForURL('/login', { timeout: 15000, waitUntil: 'domcontentloaded' });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/NS_BINDING_ABORTED|interrupted by another navigation/i.test(msg)) {
+          throw err;
+        }
+        await page.waitForURL('/login', { timeout: 15000, waitUntil: 'domcontentloaded' });
+      }
     } else {
-      await this.safeGoto(page, '/api/auth/logout');
-      await page.waitForURL('/login', { timeout: 15000, waitUntil: 'domcontentloaded' });
+      await page.request.post('/api/auth/logout');
+      await this.safeGoto(page, '/login');
     }
   }
 
   static async isAuthenticated(page: Page): Promise<boolean> {
+    const cookies = await page.context().cookies();
+    if (!cookies.some((cookie) => cookie.name === 'token' && cookie.value)) {
+      return false;
+    }
     try {
-      const response = await page.request.get('/api/auth/user');
-      return response.ok();
+      return await page.evaluate(async () => {
+        const response = await fetch('/api/auth/user', { cache: 'no-store' });
+        return response.ok;
+      });
     } catch {
       return false;
     }

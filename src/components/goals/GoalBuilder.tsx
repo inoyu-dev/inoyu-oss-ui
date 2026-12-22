@@ -11,6 +11,10 @@ import { Condition } from '@/services/shared/types';
 import { useTranslation } from 'react-i18next';
 import { ConditionBuilder, type ConditionBuilderProps } from '@/components/conditions';
 import { useRegisteredComponent } from '@/plugins/useRegisteredComponent';
+import { useAuth } from '@/contexts/AuthContext';
+import { resolveFormEntityScope } from '@/utils/entity-scope';
+import { isPlaceholderTenantId } from '@/utils/tenant-ids';
+import { supportsTenants } from '@/lib/unomi-config';
 
 interface GoalBuilderProps {
   goal?: UnomiGoal | null;
@@ -21,11 +25,12 @@ interface GoalBuilderProps {
 
 export default function GoalBuilder({ goal, isOpen, onClose, onSave }: GoalBuilderProps) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const ResolvedConditionBuilder = useRegisteredComponent<ConditionBuilderProps>('conditions/ConditionBuilder', ConditionBuilder);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [enabled, setEnabled] = useState(true);
-  const [scope, setScope] = useState('systemscope');
+  const [scope, setScope] = useState('');
   const [startEvent, setStartEvent] = useState<Condition | undefined>(goal?.startEvent);
   const [targetEvent, setTargetEvent] = useState<Condition | undefined>(goal?.targetEvent);
   const [campaignId, setCampaignId] = useState<string | undefined>(undefined);
@@ -34,7 +39,13 @@ export default function GoalBuilder({ goal, isOpen, onClose, onSave }: GoalBuild
     entityName: 'Goal',
     isEditing: !!goal,
     entityId: goal?.itemId,
-    validate: () => (!name.trim() ? 'Goal name is required' : null),
+    validate: () => {
+      if (!name.trim()) return 'Goal name is required';
+      if (!scope.trim() || (supportsTenants() && isPlaceholderTenantId(scope))) {
+        return 'A tenant scope is required';
+      }
+      return null;
+    },
     buildPayload: () => {
       const goalData: Record<string, unknown> = {
         itemId: goal?.itemId || name.toLowerCase().replace(/\s+/g, '-'),
@@ -59,11 +70,16 @@ export default function GoalBuilder({ goal, isOpen, onClose, onSave }: GoalBuild
   });
 
   useEffect(() => {
+    const resolved =
+      resolveFormEntityScope({
+        existingScope: goal?.scope || goal?.metadata?.scope,
+        userTenantId: user?.tenantId,
+      }) || '';
     if (goal) {
       setName(goal.metadata.name || '');
       setDescription(goal.metadata.description || '');
       setEnabled(goal.metadata.enabled ?? true);
-      setScope(goal.scope || 'systemscope');
+      setScope(resolved);
       setStartEvent(goal.startEvent);
       setTargetEvent(goal.targetEvent);
       setCampaignId(goal.campaignId);
@@ -71,12 +87,12 @@ export default function GoalBuilder({ goal, isOpen, onClose, onSave }: GoalBuild
       setName('');
       setDescription('');
       setEnabled(true);
-      setScope('systemscope');
+      setScope(resolved);
       setStartEvent(undefined);
       setTargetEvent(undefined);
       setCampaignId(undefined);
     }
-  }, [goal, isOpen]);
+  }, [goal, isOpen, user?.tenantId]);
 
   return (
     <EntityBuilderDialog

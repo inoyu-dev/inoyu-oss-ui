@@ -50,3 +50,20 @@ describe('on-premise groovy actions default', () => {
     expect(flags.groovyActions).toBe(false);
   });
 });
+
+describe('condition and action type deployment flags', () => {
+  it('keeps deploy off for multi-tenant and on for on-premise', () => {
+    expect(getDefaultFeatureFlags('multi-tenant').conditionTypeDeployment).toBe(false);
+    expect(getDefaultFeatureFlags('multi-tenant').actionTypeDeployment).toBe(false);
+    expect(getDefaultFeatureFlags('on-premise').conditionTypeDeployment).toBe(true);
+    expect(getDefaultFeatureFlags('on-premise').actionTypeDeployment).toBe(true);
+  });
+
+  it('honors FEATURE_CONDITION_TYPE_DEPLOYMENT', () => {
+    const flags = mergeFeatureFlags(
+      'on-premise',
+      buildFeatureFlagEnvOverrides({ FEATURE_CONDITION_TYPE_DEPLOYMENT: 'false' })
+    );
+    expect(flags.conditionTypeDeployment).toBe(false);
+  });
+});

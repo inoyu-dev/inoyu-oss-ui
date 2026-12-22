@@ -44,6 +44,11 @@ export interface NavItemProps {
    * (see `/api/config/unomi-plugins` and `registerUnomiPlugin`).
    */
   unomiPlugin?: string;
+  /**
+   * When set, the item is hidden unless this paid add-on is active for the tenant.
+   * The open-source build has no add-on route, so the item stays visible there.
+   */
+  addOn?: string;
 }
 
 export const NavItem: React.FC<NavItemProps> = ({

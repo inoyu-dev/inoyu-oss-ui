@@ -12,7 +12,10 @@ export default createHandler({
         'utf8'
       ).toString('base64');
       const response = await fetch(url, {
-        headers: { Authorization: `Basic ${auth}` },
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'X-Unomi-Tenant-Id': 'system',
+        },
         signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) {

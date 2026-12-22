@@ -1,0 +1,16 @@
+node_modules
+.next
+dist
+coverage
+playwright-report
+test-results
+.git
+.github
+docs
+tests
+*.md
+.env
+.env.*
+!.env.example
+.DS_Store
+.data

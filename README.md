@@ -32,6 +32,14 @@ npm run dev
 
 The app runs at [http://localhost:3131](http://localhost:3131).
 
+## Docker first run
+
+```bash
+docker compose -f docker-compose.stack.yml up --build
+```
+
+Open [http://localhost:3132](http://localhost:3132). The container prints a one-time System Admin password. Finish `/setup` to change that password and create the first tenant. Then open `/users` to add teammates. Host-run `npm run dev` remains the developer path.
+
 ## Configuration
 
 Defaults live in `src/config/env-defaults.ts` (`.env.example` documents the same values, mostly commented).

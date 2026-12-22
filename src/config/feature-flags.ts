@@ -12,6 +12,11 @@ export interface FeatureFlags {
   conditionTypeDeployment: boolean; // Hide in multi-tenant (read-only allowed)
   advancedSettings: boolean; // System-level settings
   tenantAdmin: boolean; // Tenant management UI (/tenants) — on-prem only
+  /** Pro commercial keys — optional on OSS; Pro API always sets them. */
+  exportConfigurations?: boolean;
+  importConfigurations?: boolean;
+  importExport?: boolean;
+  visualConditionBuilder?: boolean;
 }
 
 export type DeploymentType = 'multi-tenant' | 'on-premise' | 'hybrid';

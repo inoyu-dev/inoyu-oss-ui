@@ -15,12 +15,14 @@ import {
   RefreshCw, 
   Search,
   Plus,
-  Settings
+  Settings,
+  Edit3
 } from 'lucide-react';
 import { 
   getAllScopes, 
   getScope,
   createScope,
+  updateScope,
   deleteScope,
   UnomiScope
 } from '@/services/client/UnomiClientService';
@@ -40,8 +42,8 @@ const ScopeList: React.FC = () => {
   const [newScopeTags, setNewScopeTags] = useState<string[]>([]);
   const [newScopeTagInput, setNewScopeTagInput] = useState('');
   const [newScopeEnabled, setNewScopeEnabled] = useState(true);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { t: _t } = useTranslation();
+  const [editingScopeId, setEditingScopeId] = useState<string | null>(null);
+  const { t } = useTranslation();
 
   const fetchScopes = useCallback(async () => {
     try {
@@ -106,9 +108,30 @@ const ScopeList: React.FC = () => {
     setNewScopeTags(newScopeTags.filter(tag => tag !== tagToRemove));
   };
 
+  const resetScopeForm = () => {
+    setNewScopeId('');
+    setNewScopeName('');
+    setNewScopeDescription('');
+    setNewScopeTags([]);
+    setNewScopeTagInput('');
+    setNewScopeEnabled(true);
+    setEditingScopeId(null);
+  };
+
+  const openEditScope = (scope: UnomiScope) => {
+    setEditingScopeId(scope.itemId);
+    setNewScopeId(scope.itemId);
+    setNewScopeName(scope.metadata?.name || '');
+    setNewScopeDescription(scope.metadata?.description || '');
+    setNewScopeTags(scope.metadata?.tags || []);
+    setNewScopeTagInput('');
+    setNewScopeEnabled(scope.metadata?.enabled !== false);
+    setShowCreateDialog(true);
+  };
+
   const handleCreateScope = async () => {
     if (!newScopeId.trim()) {
-      setError('Scope ID is required');
+      setError(t('Scope ID is required'));
       return;
     }
 
@@ -131,24 +154,24 @@ const ScopeList: React.FC = () => {
       }
       metadata.enabled = newScopeEnabled;
 
-      await createScope({
+      const payload = {
         itemId: newScopeId.trim(),
-        itemType: 'scope',
+        itemType: 'scope' as const,
         metadata: Object.keys(metadata).length > 0 ? metadata : undefined
-      });
+      };
+
+      if (editingScopeId) {
+        await updateScope(payload);
+      } else {
+        await createScope(payload);
+      }
       
-      // Reset form
-      setNewScopeId('');
-      setNewScopeName('');
-      setNewScopeDescription('');
-      setNewScopeTags([]);
-      setNewScopeTagInput('');
-      setNewScopeEnabled(true);
+      resetScopeForm();
       setShowCreateDialog(false);
-      await fetchScopes(); // Refresh the list
+      await fetchScopes();
     } catch (err) {
-      console.error('Error creating scope:', err);
-      setError(err instanceof Error ? err.message : 'Failed to create scope');
+      console.error('Error saving scope:', err);
+      setError(err instanceof Error ? err.message : 'Failed to save scope');
     }
   };
 
@@ -202,30 +225,25 @@ const ScopeList: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Scopes</h1>
+          <h1 className="text-3xl font-bold">{t('Scopes')}</h1>
           <p className="text-muted-foreground">
-            Manage Apache Unomi scopes for organizing and isolating data
+            {t('Manage Apache Unomi scopes for organizing and isolating data')}
           </p>
         </div>
         <div className="flex space-x-2">
           <Button 
             onClick={() => {
-              setNewScopeId('');
-              setNewScopeName('');
-              setNewScopeDescription('');
-              setNewScopeTags([]);
-              setNewScopeTagInput('');
-              setNewScopeEnabled(true);
+              resetScopeForm();
               setShowCreateDialog(true);
             }}
             className="bg-info hover:bg-info-dark"
           >
             <Plus className="h-4 w-4 mr-2" />
-            Create Scope
+            {t('Create Scope')}
           </Button>
           <Button onClick={fetchScopes} variant="outline">
             <RefreshCw className="h-4 w-4 mr-2" />
-            Refresh
+            {t('Refresh')}
           </Button>
         </div>
       </div>
@@ -402,13 +420,21 @@ const ScopeList: React.FC = () => {
                         )}
                       </DialogContent>
                     </Dialog>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openEditScope(scope)}
+                    >
+                      <Edit3 className="h-4 w-4 mr-2" />
+                      {t('Edit')}
+                    </Button>
                     <Button 
                       variant="outline" 
                       size="sm"
                       onClick={() => handleDeleteScope(scope.itemId)}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      Delete
+                      {t('Delete')}
                     </Button>
                   </div>
                 </div>
@@ -468,10 +494,15 @@ const ScopeList: React.FC = () => {
       </div>
 
       {/* Create Scope Dialog */}
-      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+      <Dialog open={showCreateDialog} onOpenChange={(open) => {
+        setShowCreateDialog(open);
+        if (!open) {
+          resetScopeForm();
+        }
+      }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create New Scope</DialogTitle>
+            <DialogTitle>{editingScopeId ? t('Edit Scope') : t('Create New Scope')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -483,6 +514,7 @@ const ScopeList: React.FC = () => {
                 placeholder="e.g., web, mobile, systemscope"
                 className="mt-1"
                 required
+                disabled={Boolean(editingScopeId)}
               />
               <p className="text-sm text-muted-foreground mt-1">
                 Unique identifier for the scope (alphanumeric, hyphens, underscores, dots, @)
@@ -579,10 +611,10 @@ const ScopeList: React.FC = () => {
 
             <div className="flex justify-end space-x-2 pt-4">
               <Button variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button onClick={handleCreateScope}>
-                Create Scope
+                {editingScopeId ? t('Save Scope') : t('Create Scope')}
               </Button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { getUnomiConfig, supportsTenants } from '@/lib/unomi-config';
 import { isTenantAdminEnabled, isTenantAdminUiEnabled } from '@/lib/tenant-admin';
+import { isTenantLoginAvailable } from '@/lib/operator-directory';
 
 /**
  * True when Unomi has at least one tenant (tenant-user login is allowed).
@@ -20,6 +21,7 @@ export async function hasAnyTenants(): Promise<boolean> {
       },
       headers: {
         'Content-Type': 'application/json',
+        'X-Unomi-Tenant-Id': 'system',
       },
       timeout: 5000,
     });
@@ -38,7 +40,7 @@ export type TenantUiCapabilities = {
   deploymentTenantAdmin: boolean;
   /** Show /tenants, switcher, banners (supportsTenants && deploymentTenantAdmin) */
   showTenantAdminUi: boolean;
-  /** Tenant-user login form is allowed when tenants already exist */
+  /** Tenant-user login form is allowed when tenants exist and tenant auth is configured */
   allowTenantLogin: boolean;
   /** Only system admin may sign in (no tenants yet, or tenants unsupported) */
   systemAdminOnly: boolean;
@@ -52,7 +54,7 @@ export function getTenantUiCapabilities(tenantsExist: boolean): TenantUiCapabili
   const tenantsSupported = supportsTenants();
   const deploymentTenantAdmin = isTenantAdminEnabled();
   const showTenantAdminUi = isTenantAdminUiEnabled();
-  const allowTenantLogin = tenantsSupported && tenantsExist;
+  const allowTenantLogin = tenantsSupported && tenantsExist && isTenantLoginAvailable();
 
   return {
     supportsTenants: tenantsSupported,

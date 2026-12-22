@@ -7,6 +7,7 @@ export default createHandler({
   handler: async (req, res) => {
     const token = req.cookies.token;
 
+    res.setHeader('Cache-Control', 'no-store');
     if (!token) {
       return res.status(401).json({ message: 'Not authenticated' });
     }
