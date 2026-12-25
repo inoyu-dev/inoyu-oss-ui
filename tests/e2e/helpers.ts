@@ -40,15 +40,44 @@ export class AuthHelpers {
     throw lastError;
   }
 
+  /**
+   * In-page fetch so packaged HTTP stacks still send Secure session cookies.
+   * Playwright's request API drops those cookies on http:// origins.
+   */
+  static async apiFetch(
+    page: Page,
+    path: string,
+    init?: { method?: string; body?: unknown }
+  ): Promise<{ ok: boolean; status: number; json: unknown; text: string }> {
+    return page.evaluate(
+      async ({ path: requestPath, init: requestInit }) => {
+        const res = await fetch(requestPath, {
+          method: requestInit?.method || 'GET',
+          headers: requestInit?.body ? { 'Content-Type': 'application/json' } : undefined,
+          body: requestInit?.body ? JSON.stringify(requestInit.body) : undefined,
+        });
+        const text = await res.text();
+        let json: unknown = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = null;
+        }
+        return { ok: res.ok, status: res.status, json, text };
+      },
+      { path, init }
+    );
+  }
+
   static async ensureActiveTenant(
     page: Page,
     preferredTenantId = process.env.E2E_TENANT_ID
   ): Promise<string | null> {
-    const configRes = await page.request.get('/api/config/tenant');
-    if (!configRes.ok()) {
+    const configRes = await this.apiFetch(page, '/api/config/tenant');
+    if (!configRes.ok) {
       return null;
     }
-    const config = (await configRes.json()) as {
+    const config = (configRes.json || {}) as {
       supportsTenants?: boolean;
       tenantAdminEnabled?: boolean;
       tenantId?: string | null;
@@ -63,10 +92,10 @@ export class AuthHelpers {
       return config.activeTenant.tenantId;
     }
 
-    const listRes = await page.request.get('/api/tenants');
+    const listRes = await this.apiFetch(page, '/api/tenants');
     let tenants: Array<{ tenantId: string; name?: string }> = [];
-    if (listRes.ok()) {
-      tenants = await listRes.json();
+    if (listRes.ok && Array.isArray(listRes.json)) {
+      tenants = listRes.json as Array<{ tenantId: string; name?: string }>;
     }
 
     let tenantId =
@@ -76,28 +105,29 @@ export class AuthHelpers {
 
     if (!tenantId) {
       const createId = preferredTenantId || 'e2e-tenant';
-      const createRes = await page.request.post('/api/tenants', {
-        data: {
+      const createRes = await this.apiFetch(page, '/api/tenants', {
+        method: 'POST',
+        body: {
           requestedId: createId,
           name: 'E2E Tenant',
         },
       });
-      if (!createRes.ok()) {
-        const body = await createRes.text();
-        throw new Error(`Failed to create E2E tenant (${createRes.status()}): ${body}`);
+      if (!createRes.ok) {
+        throw new Error(`Failed to create E2E tenant (${createRes.status}): ${createRes.text}`);
       }
-      const created = (await createRes.json()) as { tenantId: string };
+      const created = (createRes.json || {}) as { tenantId: string };
       tenantId = created.tenantId;
     }
 
-    const loginAsRes = await page.request.post(
-      `/api/tenants/${encodeURIComponent(tenantId)}/login-as`
+    const loginAsRes = await this.apiFetch(
+      page,
+      `/api/tenants/${encodeURIComponent(tenantId)}/login-as`,
+      { method: 'POST' }
     );
-    if (!loginAsRes.ok()) {
-      const body = await loginAsRes.text();
-      throw new Error(`Failed to login-as tenant ${tenantId} (${loginAsRes.status()}): ${body}`);
+    if (!loginAsRes.ok) {
+      throw new Error(`Failed to login-as tenant ${tenantId} (${loginAsRes.status}): ${loginAsRes.text}`);
     }
-    const credentials = (await loginAsRes.json()) as {
+    const credentials = (loginAsRes.json || {}) as {
       tenantId: string;
       publicApiKey: string;
       privateApiKey: string;
