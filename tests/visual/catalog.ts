@@ -20,6 +20,7 @@ export type DemoStep =
   | { action: 'click'; role?: string; name?: string | RegExp; testId?: string; text?: string | RegExp }
   | { action: 'fill'; testId?: string; label?: string | RegExp; value: string }
   | { action: 'wait'; ms?: number; selector?: string }
+  | { action: 'login' }
   | { action: 'shot'; id: string; title: string };
 
 export type VisualDemo = {
@@ -47,7 +48,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Create the first admin, or continue to login when setup is done',
     group: 'auth',
     public: true,
-    readySelector: '[data-testid="setup-form"], [data-testid="login-submit"], form',
+    readySelector: '[data-testid="setup-form"], [data-testid="setup-complete"]',
   },
   {
     id: 'home',
@@ -55,7 +56,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     title: 'Home',
     caption: 'Overview of profiles, segments, and recent activity',
     group: 'overview',
-    readySelector: '[data-testid="dashboard"], main',
+    readySelector: 'text=Real-time Analytics',
     fullPage: true,
   },
   {
@@ -64,7 +65,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     title: 'Profiles',
     caption: 'Search and open customer profiles',
     group: 'customer-data',
-    readySelector: 'main',
+    readySelector: 'text=Amelia Hart',
     fullPage: true,
   },
   {
@@ -98,6 +99,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Real-time rules that react to events',
     group: 'automation',
     readySelector: 'main',
+    fullPage: true,
   },
   {
     id: 'goals',
@@ -130,6 +132,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Profile and event property schema',
     group: 'configuration',
     readySelector: 'main',
+    fullPage: true,
   },
   {
     id: 'json-schemas',
@@ -138,6 +141,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'JSON schema registry',
     group: 'configuration',
     readySelector: 'main',
+    fullPage: true,
   },
   {
     id: 'scopes',
@@ -146,6 +150,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Brand and site scopes',
     group: 'configuration',
     readySelector: 'main',
+    fullPage: true,
   },
   {
     id: 'condition-types',
@@ -155,6 +160,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     group: 'configuration',
     readySelector: 'main',
     optional: true,
+    fullPage: true,
   },
   {
     id: 'action-types',
@@ -164,6 +170,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     group: 'configuration',
     readySelector: 'main',
     optional: true,
+    fullPage: true,
   },
   {
     id: 'groovy-actions',
@@ -189,6 +196,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Operator directory and invites',
     group: 'system',
     readySelector: 'main',
+    fullPage: true,
   },
   {
     id: 'settings',
@@ -197,6 +205,7 @@ export const VISUAL_SHOTS: VisualShot[] = [
     caption: 'Theme and workspace preferences',
     group: 'system',
     readySelector: 'main',
+    fullPage: true,
   },
 ];
 
@@ -206,23 +215,24 @@ export const VISUAL_DEMOS: VisualDemo[] = [
     title: 'Sign in and open Home',
     caption: 'Log in as admin and land on the overview',
     steps: [
-      { action: 'goto', path: '/login', readySelector: '[data-testid="login-submit"], form' },
+      { action: 'goto', path: '/login', readySelector: '[data-testid="login-type-admin"], [data-testid="login-submit"]' },
+      { action: 'wait', ms: 900 },
       { action: 'shot', id: 'demo-login-home-01-login', title: 'Login' },
-      { action: 'goto', path: '/', readySelector: '[data-testid="dashboard"], main' },
+      { action: 'login' },
       { action: 'shot', id: 'demo-login-home-02-home', title: 'Home' },
     ],
   },
   {
     id: 'demo-profiles',
     title: 'Browse profiles',
-    caption: 'Open the profile list and search for a customer profile',
+    caption: 'Open the profile list, search, then open a named customer profile',
     steps: [
-      { action: 'goto', path: '/profiles', readySelector: 'main' },
+      { action: 'goto', path: '/profiles', readySelector: 'text=Amelia Hart' },
       { action: 'wait', ms: 800 },
       { action: 'shot', id: 'demo-profiles-01-list', title: 'Profile list' },
-      { action: 'click', testId: 'search-profiles-button' },
-      { action: 'wait', ms: 800 },
-      { action: 'shot', id: 'demo-profiles-02-search', title: 'Profile search' },
+      { action: 'goto', path: '/profiles/demo-sofia.rossi', readySelector: 'text=Sofia Rossi' },
+      { action: 'wait', ms: 1000 },
+      { action: 'shot', id: 'demo-profiles-02-detail', title: 'Profile detail' },
     ],
   },
   {
@@ -230,9 +240,9 @@ export const VISUAL_DEMOS: VisualDemo[] = [
     title: 'Segments and rules',
     caption: 'Review audience segments, then open the rules list',
     steps: [
-      { action: 'goto', path: '/segments', readySelector: 'main' },
+      { action: 'goto', path: '/segments', readySelector: 'text=Engaged buyers' },
       { action: 'shot', id: 'demo-segments-01', title: 'Segments' },
-      { action: 'goto', path: '/rules', readySelector: 'main' },
+      { action: 'goto', path: '/rules', readySelector: 'text=Evaluate segments' },
       { action: 'shot', id: 'demo-rules-01', title: 'Rules' },
     ],
   },
@@ -241,9 +251,9 @@ export const VISUAL_DEMOS: VisualDemo[] = [
     title: 'Users and settings',
     caption: 'Open the operator directory, then workspace settings',
     steps: [
-      { action: 'goto', path: '/users', readySelector: 'main' },
+      { action: 'goto', path: '/users', readySelector: 'text=Directory' },
       { action: 'shot', id: 'demo-users-01', title: 'Users' },
-      { action: 'goto', path: '/settings', readySelector: 'main' },
+      { action: 'goto', path: '/settings', readySelector: 'text=Appearance' },
       { action: 'shot', id: 'demo-settings-01', title: 'Settings' },
     ],
   },

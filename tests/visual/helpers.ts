@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
 import { expect, type Page } from '@playwright/test';
 import { AuthHelpers } from '../e2e/helpers';
 import type { DemoStep, VisualShot } from './catalog';
@@ -16,13 +17,215 @@ export function ensureVisualDirs(): void {
   }
 }
 
+export async function parkPointer(page: Page): Promise<void> {
+  await page.mouse.move(980, 28);
+  await page.waitForTimeout(80);
+}
+
 export async function settlePage(page: Page, readySelector?: string): Promise<void> {
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => undefined);
+  await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => undefined);
   if (readySelector) {
     await page.locator(readySelector).first().waitFor({ state: 'visible', timeout: 20000 });
   }
+  await waitForTenantChrome(page);
+  await waitForHomeChart(page);
+  await page.waitForTimeout(1200);
+  await waitForRuleStats(page);
+}
+
+async function waitForTenantChrome(page: Page): Promise<void> {
+  const path = new URL(page.url()).pathname.replace(/\/$/, '') || '/';
+  if (path === '/login' || path === '/setup' || path === '/tenants') {
+    return;
+  }
+  const switcher = page.getByTestId('tenant-switcher');
+  if ((await switcher.count()) === 0) {
+    return;
+  }
+  await page
+    .waitForFunction(
+      () => {
+        const el = document.querySelector('[data-testid="tenant-switcher"]');
+        if (!el) return true;
+        const text = (el.textContent || '').trim();
+        return text.length > 0 && !/no tenant/i.test(text);
+      },
+      { timeout: 10000 }
+    )
+    .catch(() => undefined);
+}
+
+async function waitForHomeChart(page: Page): Promise<void> {
+  const path = new URL(page.url()).pathname.replace(/\/$/, '') || '/';
+  if (path !== '/') {
+    return;
+  }
+  await page.locator('.recharts-area-area').first().waitFor({ state: 'visible', timeout: 12000 }).catch(() => undefined);
+  await waitForHomeMetrics(page);
+}
+
+async function waitForHomeMetrics(page: Page): Promise<void> {
+  await page.waitForTimeout(2200);
+  let previous = '';
+  for (let i = 0; i < 8; i += 1) {
+    const current = await page.evaluate(() => {
+      const text = document.body.innerText;
+      const sessions = text.match(/(\d+)\s+Sessions/);
+      const profiles = text.match(/(\d+)\s+Profiles/);
+      return `${profiles?.[1] ?? ''}:${sessions?.[1] ?? ''}`;
+    });
+    if (current !== ':' && current === previous) {
+      return;
+    }
+    previous = current;
+    await page.waitForTimeout(700);
+  }
+}
+
+async function clientGoto(page: Page, path: string): Promise<void> {
+  const current = new URL(page.url()).pathname.replace(/\/$/, '') || '/';
+  if (current === '/login' || current === '/setup') {
+    await AuthHelpers.safeGoto(page, path);
+    return;
+  }
+  const pushed = await page
+    .evaluate(async (href) => {
+      const router = (window as unknown as { next?: { router?: { push: (url: string) => Promise<boolean> } } }).next
+        ?.router;
+      if (!router?.push) {
+        return false;
+      }
+      await router.push(href);
+      return true;
+    }, path)
+    .catch(() => false);
+  if (!pushed) {
+    await AuthHelpers.safeGoto(page, path);
+    return;
+  }
+  const expected = path.split('?')[0].replace(/\/$/, '') || '/';
+  await page.waitForURL((url) => (url.pathname.replace(/\/$/, '') || '/') === expected, { timeout: 15000 });
+}
+
+async function demoLogin(page: Page): Promise<void> {
+  const email = process.env.ADMIN_EMAIL || 'admin@inoyu.local';
+  const password = process.env.ADMIN_PASSWORD || 'admin';
+  await AuthHelpers.waitForLoginOptions(page);
+  await page.getByTestId('login-email').click();
+  await page.getByTestId('login-email').pressSequentially(email, { delay: 45 });
+  await page.waitForTimeout(400);
+  await page.getByTestId('login-password').click();
+  await page.getByTestId('login-password').pressSequentially(password, { delay: 45 });
   await page.waitForTimeout(500);
+  const adminRadio = page.getByTestId('login-type-admin');
+  if (await adminRadio.count()) {
+    await adminRadio.click();
+  }
+  await page.getByTestId('login-submit').click();
+  await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/tenants', { timeout: 20000 });
+  await page.waitForURL((url) => url.pathname === '/tenants', { timeout: 8000 }).catch(() => undefined);
+  if (new URL(page.url()).pathname.replace(/\/$/, '') === '/tenants') {
+    await page.getByRole('heading', { name: 'Tenant Management' }).waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForTimeout(900);
+    const loginAs = page.getByTitle('Login as this tenant').or(page.getByRole('button', { name: /login as/i }));
+    await loginAs.first().click();
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 20000 });
+  } else {
+    await AuthHelpers.ensureActiveTenant(page);
+  }
+  await AuthHelpers.openDashboard(page);
+  await page.getByText('Real-time Analytics').first().waitFor({ state: 'visible', timeout: 20000 });
+  await waitForHomeChart(page);
+  await waitForTenantChrome(page);
+  await page.waitForTimeout(1200);
+  await parkPointer(page);
+}
+
+async function waitForRuleStats(page: Page): Promise<void> {
+  if (!new URL(page.url()).pathname.replace(/\/$/, '').endsWith('/rules')) {
+    return;
+  }
+  const counts = page.getByText(/\d+ executions/);
+  await counts.first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => undefined);
+  let last = '';
+  for (let i = 0; i < 10; i += 1) {
+    const text = (await counts.allTextContents()).join('|');
+    if (text && text === last) {
+      return;
+    }
+    last = text;
+    await page.waitForTimeout(400);
+  }
+}
+
+export async function expandAppShell(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const layout = document.querySelector('[data-testid="layout"]') as HTMLElement | null;
+    const main = document.querySelector('[data-testid="main-content"]') as HTMLElement | null;
+    const sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement | null;
+    const nav = document.querySelector('[data-testid="sidebar-nav"]') as HTMLElement | null;
+    document.querySelectorAll('img').forEach((img) => {
+      img.loading = 'eager';
+    });
+    if (layout) {
+      layout.style.position = 'relative';
+      layout.style.height = 'auto';
+      layout.style.minHeight = '100vh';
+      layout.style.overflow = 'visible';
+    }
+    if (main) {
+      main.style.overflow = 'visible';
+      main.style.height = 'auto';
+    }
+    document.documentElement.style.height = 'auto';
+    document.body.style.height = 'auto';
+    if (nav) {
+      nav.style.overflow = 'visible';
+    }
+    if (sidebar) {
+      sidebar.style.transition = 'none';
+      sidebar.style.position = 'absolute';
+      sidebar.style.top = '0';
+      sidebar.style.left = '0';
+      sidebar.style.height = 'auto';
+      sidebar.style.minHeight = '100%';
+      sidebar.style.overflow = 'visible';
+    }
+  }).catch(() => undefined);
+  await page.waitForTimeout(150);
+  await page.evaluate(() => {
+    const layout = document.querySelector('[data-testid="layout"]') as HTMLElement | null;
+    const sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement | null;
+    const height = Math.max(
+      layout?.scrollHeight || 0,
+      sidebar?.scrollHeight || 0,
+      document.documentElement.scrollHeight,
+      document.body.scrollHeight
+    );
+    if (sidebar) {
+      sidebar.style.height = `${height}px`;
+      sidebar.style.minHeight = `${height}px`;
+    }
+    if (layout) {
+      layout.style.minHeight = `${height}px`;
+    }
+  }).catch(() => undefined);
+  await page.locator('[data-testid="sidebar"] img').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
+}
+
+export async function assertNoBlockingError(page: Page, path: string): Promise<void> {
+  const crashed = await page.getByText(/Application error: a client-side exception/i).isVisible().catch(() => false);
+  if (crashed) {
+    throw new Error(`${path} crashed with a client-side exception`);
+  }
+  const errorBanner = page.locator('[role="alert"], [data-testid$="-error"]').filter({
+    hasText: /request failed|failed to fetch|status code 4|status code 5|could not load|internal server error/i,
+  });
+  if (await errorBanner.first().isVisible().catch(() => false)) {
+    const text = (await errorBanner.first().innerText().catch(() => 'error banner')).slice(0, 180);
+    throw new Error(`${path} showed an error: ${text}`);
+  }
 }
 
 export async function visualLogin(page: Page): Promise<void> {
@@ -65,17 +268,17 @@ export async function captureShot(
   try {
     await AuthHelpers.safeGoto(page, shot.path);
     await settlePage(page, shot.readySelector);
-    const crashed = await page.getByText(/Application error: a client-side exception/i).isVisible().catch(() => false);
-    if (crashed) {
-      throw new Error(`${shot.path} crashed with a client-side exception`);
-    }
+    await assertNoBlockingError(page, shot.path);
     await assertScreenReady(page, shot);
 
+    await parkPointer(page);
     const viewportPath = path.join(outDir, `${shot.id}.png`);
     await page.screenshot({ path: viewportPath, type: 'png' });
     files.push(viewportPath);
 
     if (shot.fullPage) {
+      await expandAppShell(page);
+      await parkPointer(page);
       const fullPath = path.join(outDir, `${shot.id}-full.png`);
       await page.screenshot({ path: fullPath, type: 'png', fullPage: true });
       files.push(fullPath);
@@ -90,14 +293,52 @@ export async function captureShot(
   }
 }
 
-export async function runDemoSteps(page: Page, steps: DemoStep[], stillDir: string): Promise<string[]> {
+export type DemoRunResult = {
+  stills: string[];
+  firstReadyAt?: number;
+};
+
+export function trimDemoVideo(videoPath: string, leadInSeconds: number): void {
+  if (!fs.existsSync(videoPath) || leadInSeconds < 0.35) {
+    return;
+  }
+  const tmpPath = `${videoPath}.trim.webm`;
+  const result = spawnSync(
+    'ffmpeg',
+    ['-y', '-i', videoPath, '-ss', leadInSeconds.toFixed(2), '-c:v', 'libvpx', '-b:v', '2M', '-an', tmpPath],
+    { stdio: 'ignore' }
+  );
+  if (result.status === 0 && fs.existsSync(tmpPath) && fs.statSync(tmpPath).size > 0) {
+    fs.renameSync(tmpPath, videoPath);
+    return;
+  }
+  fs.rmSync(tmpPath, { force: true });
+}
+
+export async function runDemoSteps(page: Page, steps: DemoStep[], stillDir: string): Promise<DemoRunResult> {
   ensureVisualDirs();
   const stills: string[] = [];
+  let firstReadyAt: number | undefined;
+  let navigated = false;
   for (const step of steps) {
     switch (step.action) {
       case 'goto': {
-        await AuthHelpers.safeGoto(page, step.path);
+        if (navigated) {
+          await clientGoto(page, step.path);
+        } else {
+          await AuthHelpers.safeGoto(page, step.path);
+        }
         await settlePage(page, step.readySelector);
+        await parkPointer(page);
+        navigated = true;
+        if (firstReadyAt === undefined) {
+          firstReadyAt = Date.now();
+        }
+        break;
+      }
+      case 'login': {
+        await demoLogin(page);
+        navigated = true;
         break;
       }
       case 'wait': {
@@ -133,13 +374,17 @@ export async function runDemoSteps(page: Page, steps: DemoStep[], stillDir: stri
         if (await target.isVisible({ timeout: 4000 }).catch(() => false)) {
           await target.click().catch(() => undefined);
           await page.waitForTimeout(600);
+          await parkPointer(page);
         }
         break;
       }
       case 'shot': {
+        await parkPointer(page);
         const file = path.join(stillDir, `${step.id}.png`);
         await page.screenshot({ path: file, type: 'png' });
         stills.push(file);
+        // Keep the settled screen visible after trim, which starts at firstReadyAt.
+        await page.waitForTimeout(1600);
         break;
       }
       default: {
@@ -148,7 +393,8 @@ export async function runDemoSteps(page: Page, steps: DemoStep[], stillDir: stri
       }
     }
   }
-  return stills;
+  await page.waitForTimeout(1000);
+  return { stills, firstReadyAt };
 }
 
 export type ManifestEntry = {

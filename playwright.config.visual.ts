@@ -32,7 +32,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   workers: 1,
-  timeout: 90 * 1000,
+  timeout: 120 * 1000,
   expect: { timeout: 20 * 1000 },
   reporter: [
     ['list'],
@@ -44,7 +44,7 @@ export default defineConfig({
     trace: 'off',
     screenshot: 'off',
     video: 'off',
-    viewport: { width: 1440, height: 900 },
+    viewport: { width: 1440, height: 1080 },
     locale: 'en-US',
     timezoneId: 'Europe/Paris',
     colorScheme: 'light',
@@ -56,13 +56,13 @@ export default defineConfig({
       name: 'screens',
       testMatch: /screens\.spec\.ts/,
       dependencies: ['setup'],
-      use: { ...devices['Desktop Chrome'], storageState: authFile },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1080 }, storageState: authFile },
     },
     {
       name: 'demos',
       testMatch: /demos\.spec\.ts/,
       dependencies: ['setup'],
-      use: { ...devices['Desktop Chrome'], storageState: authFile },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1080 }, storageState: authFile },
     },
   ],
 });

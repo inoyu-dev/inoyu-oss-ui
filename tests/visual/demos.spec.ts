@@ -9,6 +9,7 @@ import {
   VISUAL_ROOT,
   ensureVisualDirs,
   runDemoSteps,
+  trimDemoVideo,
   writeManifest,
   type ManifestEntry,
 } from './helpers';
@@ -36,21 +37,26 @@ test.beforeAll(() => {
 for (const demo of VISUAL_DEMOS) {
   test(`demo: ${demo.id}`, async ({ browser }) => {
     const authFile = path.join(VISUAL_ROOT, '.auth', 'user.json');
+    const needsAuth = demo.id !== 'demo-login-home';
     const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      storageState: fs.existsSync(authFile) ? authFile : undefined,
+      viewport: { width: 1440, height: 1080 },
+      storageState: needsAuth && fs.existsSync(authFile) ? authFile : undefined,
       recordVideo: {
         dir: DEMO_VIDEO_DIR,
-        size: { width: 1440, height: 900 },
+        size: { width: 1440, height: 1080 },
       },
     });
     const page = await context.newPage();
+    const recordingStartedAt = Date.now();
     let stills: string[] = [];
+    let firstReadyAt: number | undefined;
     let error: string | undefined;
     let ok = true;
 
     try {
-      stills = await runDemoSteps(page, demo.steps, DEMO_STILL_DIR);
+      const demoRun = await runDemoSteps(page, demo.steps, DEMO_STILL_DIR);
+      stills = demoRun.stills;
+      firstReadyAt = demoRun.firstReadyAt;
     } catch (err) {
       ok = false;
       error = err instanceof Error ? err.message : String(err);
@@ -78,6 +84,10 @@ for (const demo of VISUAL_DEMOS) {
       const src = path.join(DEMO_VIDEO_DIR, videos[0].file);
       if (src !== dest) {
         fs.renameSync(src, dest);
+      }
+      if (firstReadyAt) {
+        const leadIn = Math.max(0, (firstReadyAt - recordingStartedAt) / 1000 - 0.15);
+        trimDemoVideo(dest, leadIn);
       }
       videoPath = dest;
     }
