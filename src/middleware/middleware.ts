@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 const PUBLIC_PAGE_PREFIXES = ['/login', '/setup', '/auth/handoff'];
+const PUBLIC_STATIC_FILE = /\.(?:svg|png|jpe?g|gif|webp|ico|js|css|map|woff2?|ttf|txt)$/i;
 
 const PUBLIC_API_PREFIXES = [
   '/api/auth',
@@ -20,7 +21,10 @@ function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     return true;
   }
-  return PUBLIC_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+  if (pathname.startsWith('/api/')) {
+    return PUBLIC_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+  }
+  return PUBLIC_STATIC_FILE.test(pathname) || pathname.startsWith('/textures/') || pathname.startsWith('/locales/');
 }
 
 export function middleware(request: NextRequest) {
@@ -45,5 +49,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|favicon.svg|locales/).*)'],
+  // API routes always run the login check, even when the path ends like a static file.
+  matcher: ['/api/:path*', '/((?!_next/static|_next/image|favicon.ico|favicon.svg|locales/|.*\\.(?:svg|png|jpe?g|gif|webp|ico|js|css|map|woff2?|ttf|txt)$).*)'],
 };

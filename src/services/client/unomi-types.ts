@@ -54,6 +54,8 @@ export interface UnomiEvent {
   timeStamp: string;
   /** Optional profile ID associated with this event */
   profileId?: string;
+  /** Optional session ID associated with this event */
+  sessionId?: string;
   /** Custom event properties */
   properties?: Record<string, unknown>;
   /** Source information (e.g., page URL, referrer) */

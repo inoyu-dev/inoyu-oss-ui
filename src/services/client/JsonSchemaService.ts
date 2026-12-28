@@ -13,7 +13,7 @@ export async function getAllJsonSchemas(): Promise<string[]> {
 
 export async function getJsonSchema(schemaId: string): Promise<JsonSchema> {
   try {
-    const response = await axios.get<JsonSchema>(`/api/json-schemas/${schemaId}`);
+    const response = await axios.get<JsonSchema>(`/api/json-schemas/${encodeURIComponent(schemaId)}`);
     return response.data;
   } catch (error) {
     console.error('Error fetching JSON schema:', error);
@@ -32,7 +32,7 @@ export async function saveJsonSchema(schema: JsonSchema): Promise<void> {
 
 export async function deleteJsonSchema(schemaId: string): Promise<void> {
   try {
-    await axios.delete(`/api/json-schemas/${schemaId}`);
+    await axios.delete(`/api/json-schemas/${encodeURIComponent(schemaId)}`);
   } catch (error) {
     console.error('Error deleting JSON schema:', error);
     throw error;

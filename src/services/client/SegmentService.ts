@@ -13,7 +13,14 @@ export async function getAllSegments(offset: number = 0, size: number = 50, sort
     }
 
     const response = await axios.get(`/api/cxs/segments?${params.toString()}`);
-    return response.data || [];
+    const payload = response.data;
+    if (Array.isArray(payload)) {
+      return payload;
+    }
+    if (payload && Array.isArray(payload.list)) {
+      return payload.list;
+    }
+    return [];
   } catch (error) {
     console.error('Error fetching segments:', error);
     throw error;
