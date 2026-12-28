@@ -33,6 +33,7 @@ export default function UsersPage() {
   const [tenantId, setTenantId] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showDisabled, setShowDisabled] = useState(false);
 
   const loadUsers = async () => {
     const response = await fetch('/api/users');
@@ -97,10 +98,10 @@ export default function UsersPage() {
     <ProtectedRoute>
       <ProtectedAdminRoute>
         <Layout>
-          <div className="space-y-6" data-testid="users-page">
+          <div className="space-y-4" data-testid="users-page">
             <div>
-              <h1 className="text-3xl font-bold">{t('Users')}</h1>
-              <p className="text-muted-foreground mt-2">
+              <h1 className="text-2xl font-bold">{t('Users')}</h1>
+              <p className="text-muted-foreground mt-1">
                 {t('Add teammates, reset passwords, and disable access.')}
               </p>
             </div>
@@ -173,14 +174,24 @@ export default function UsersPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>{t('Directory')}</CardTitle>
+                <div className="flex items-center justify-between gap-3">
+                  <CardTitle>{t('Directory')}</CardTitle>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowDisabled((current) => !current)}
+                  >
+                    {showDisabled ? t('Hide disabled') : t('Show disabled')}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
-                {users.length === 0 ? (
+                {users.filter((user) => showDisabled || !user.disabled).length === 0 ? (
                   <p className="text-muted-foreground">{t('No users yet')}</p>
                 ) : (
                   <ul className="space-y-3">
-                    {users.map((user) => (
+                    {users.filter((user) => showDisabled || !user.disabled).map((user) => (
                       <li
                         key={user.id}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"

@@ -26,8 +26,18 @@ import {
   JsonSchema
 } from '@/services/client/UnomiClientService';
 import { useToast } from '@/components/ui/use-toast';
+import { humanizeIdentifier } from '@/lib/display-type-name';
 import JsonSchemaEditor from './JsonSchemaEditor';
 import EventValidator from './EventValidator';
+
+function schemaDisplayName(schemaId: string): string {
+  const parts = schemaId.split('/').filter(Boolean);
+  return parts.slice(-3).join('/') || schemaId;
+}
+
+function schemaTitle(schema: JsonSchema | undefined, schemaId: string): string {
+  return humanizeIdentifier(schema?.title || schemaDisplayName(schemaId));
+}
 
 const JsonSchemaList: React.FC = () => {
   const { t } = useTranslation('common');
@@ -194,12 +204,12 @@ const JsonSchemaList: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6" data-testid="schemas-list">
+    <div className="space-y-2" data-testid="schemas-list">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">{t('JSON Schemas')}</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl font-bold">{t('JSON Schemas')}</h1>
+          <p className="text-sm text-muted-foreground">
             Manage Apache Unomi JSON schemas for event validation
           </p>
         </div>
@@ -229,7 +239,7 @@ const JsonSchemaList: React.FC = () => {
 
       {/* Search */}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="p-2">
           <div className="flex items-center space-x-4">
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -246,7 +256,7 @@ const JsonSchemaList: React.FC = () => {
       </Card>
 
       {/* Schemas List */}
-      <div className="space-y-4">
+      <div className="space-y-1">
         {filteredSchemaIds.length === 0 ? (
           <Card data-testid="schemas-empty-state">
             <CardContent className="pt-6">
@@ -264,15 +274,15 @@ const JsonSchemaList: React.FC = () => {
             const schema = schemas.get(schemaId);
             return (
               <Card key={schemaId} className="hover:shadow-md transition-shadow" data-testid={`schema-item-${schemaId}`}>
-                <CardHeader className="pb-3">
+                <CardHeader className="px-3 py-1">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <FileJson className="h-5 w-5 text-secondary" />
                       <div>
-                        <CardTitle className="text-lg">{schema?.title || schemaId}</CardTitle>
-                        <div className="flex items-center space-x-2 mt-1">
+                        <CardTitle className="text-base break-all">{schemaTitle(schema, schemaId)}</CardTitle>
+                        <div className="flex items-center space-x-2 mt-0.5">
                           <Badge variant="outline">
-                            {schema?.self?.name || 'Unknown'}
+                            {schema?.self?.name || schemaDisplayName(schemaId)}
                           </Badge>
                           {schema?.self?.version && (
                             <Badge variant="outline">
@@ -310,7 +320,7 @@ const JsonSchemaList: React.FC = () => {
                         </DialogTrigger>
                         <DialogContent className="max-w-5xl max-h-[80vh] overflow-y-auto">
                           <DialogHeader>
-                            <DialogTitle>{schema?.title || schemaId}</DialogTitle>
+                            <DialogTitle>{schemaTitle(schema, schemaId)}</DialogTitle>
                           </DialogHeader>
                           {selectedSchema && (
                             <Tabs defaultValue="overview" className="w-full">

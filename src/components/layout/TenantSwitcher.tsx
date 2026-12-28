@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'next-i18next/pages';
 import { Building2, Check, ChevronDown, LogOut, Settings2 } from 'lucide-react';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useAdmin } from '@/hooks/useAdmin';
+import { adminTenantPreview } from '@/utils/entity-scope';
 
 interface TenantListItem {
   tenantId: string;
@@ -41,6 +42,13 @@ const TenantSwitcher: React.FC<TenantSwitcherProps> = ({ isCollapsed }) => {
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const preview = adminTenantPreview();
+    if (preview) {
+      setActiveTenant({ tenantId: preview.tenantId, name: preview.name, source: 'context' });
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -133,7 +141,15 @@ const TenantSwitcher: React.FC<TenantSwitcherProps> = ({ isCollapsed }) => {
     }
   };
 
-  if (flagsLoading || adminLoading || !featureFlags.tenantAdmin || !isAdmin) {
+  if ((flagsLoading || adminLoading) && !activeTenant) {
+    return null;
+  }
+
+  if (!flagsLoading && (!featureFlags.tenantAdmin || !isAdmin)) {
+    return null;
+  }
+
+  if (!adminLoading && !isAdmin) {
     return null;
   }
 

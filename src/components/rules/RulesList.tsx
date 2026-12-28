@@ -170,11 +170,11 @@ const RulesList: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold">{t('Rules')}</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl font-bold">{t('Rules')}</h1>
+          <p className="text-sm text-muted-foreground">
             {t('Manage automation rules and view their execution statistics')}
           </p>
         </div>
@@ -202,20 +202,20 @@ const RulesList: React.FC = () => {
       )}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="p-3 pb-2">
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Rules')}</CardTitle>
+            <CardTitle className="sr-only">{t('Rules')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
               filterEnabled={filterEnabled}
               onCycleFilter={cycleFilter}
               onRefresh={refresh}
-              searchPlaceholder={t('Search rules by name, description, or ID...')}
+              searchPlaceholder={t('Search rules')}
             />
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           {filteredRules.length === 0 ? (
             <Card data-testid="rules-empty-state">
               <CardContent className="pt-6">
@@ -231,14 +231,14 @@ const RulesList: React.FC = () => {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4" data-testid="rules-list">
+            <div className="space-y-1.5" data-testid="rules-list">
               {filteredRules.map((rule) => (
                 <Card
                   key={rule.id}
                   className="hover:shadow-md transition-shadow"
                   data-testid={`rule-item-${rule.id}`}
                 >
-                  <CardHeader className="pb-3">
+                  <CardHeader className="px-3 py-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-3">
                         <Button
@@ -255,7 +255,8 @@ const RulesList: React.FC = () => {
                         </Button>
                         <div>
                           <CardTitle className="text-lg">{rule.name}</CardTitle>
-                          <div className="flex items-center space-x-2 mt-1">
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <span className="text-sm text-muted-foreground">ID: {rule.id}</span>
                             <Badge variant={rule.enabled ? 'default' : 'secondary'}>
                               {rule.enabled ? t('Enabled') : t('Disabled')}
                             </Badge>

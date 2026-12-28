@@ -23,6 +23,20 @@ import { useEntityList } from '@/hooks/useEntityList';
 import SearchAndFilterBar from '@/components/shared/SearchAndFilterBar';
 import PersonaBuilder from './PersonaBuilder';
 
+function personaDisplayName(persona: UnomiPersonaListItem): string {
+  const properties = persona.properties ?? {};
+  const firstName = typeof properties.firstName === 'string' ? properties.firstName : '';
+  const lastName = typeof properties.lastName === 'string' ? properties.lastName : '';
+  const fullName = `${firstName} ${lastName}`.trim();
+  if (fullName) {
+    return fullName;
+  }
+  if (typeof properties.name === 'string' && properties.name.trim()) {
+    return properties.name;
+  }
+  return persona.itemId;
+}
+
 const PersonaList: React.FC = () => {
   const { t } = useTranslation();
 
@@ -59,8 +73,11 @@ const PersonaList: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">{t('Personas')}</h1>
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Personas')}</h1>
+          <p className="text-muted-foreground">{t('Define visitor personas and the conditions that match them')}</p>
+        </div>
         <Button
           onClick={() => {
             setEditingPersona(null);
@@ -82,7 +99,7 @@ const PersonaList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Personas')}</CardTitle>
+            <CardTitle className="sr-only">{t('Personas')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -120,11 +137,14 @@ const PersonaList: React.FC = () => {
                         <UserCircle className="h-5 w-5 text-teal-600" />
                         <div className="flex-1">
                           <div className="flex items-center space-x-2">
-                            <h3 className="font-semibold">{persona.itemId}</h3>
+                            <h3 className="font-semibold">{personaDisplayName(persona)}</h3>
                             {persona.anonymousProfile && (
                               <Badge variant="secondary">{t('Anonymous')}</Badge>
                             )}
                           </div>
+                          {typeof persona.properties?.description === 'string' && persona.properties.description.trim() ? (
+                            <p className="text-xs text-muted-foreground mt-1">{persona.properties.description}</p>
+                          ) : null}
                           <div className="flex items-center space-x-4 mt-2 text-sm text-muted-foreground">
                             {persona.segments && persona.segments.length > 0 && (
                               <span className="flex items-center">
@@ -160,7 +180,8 @@ const PersonaList: React.FC = () => {
                           {t('Edit')}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => void handleDelete(persona.id)}>
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

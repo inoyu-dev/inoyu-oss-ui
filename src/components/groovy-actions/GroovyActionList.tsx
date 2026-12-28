@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Code,
+  FileCode2,
   Eye,
   RefreshCw,
   Search,
@@ -234,7 +235,7 @@ const GroovyActionList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Groovy Actions')}</CardTitle>
+            <CardTitle className="sr-only">{t('Groovy Actions')}</CardTitle>
             <div className="flex items-center space-x-2">
               <div className="relative">
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-text" />
@@ -253,10 +254,16 @@ const GroovyActionList: React.FC = () => {
         </CardHeader>
         <CardContent>
           {filteredActions.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              {searchTerm
-                ? t('No actions match your search')
-                : t('No groovy actions found. Deploy your first action to get started.')}
+            <div className="grid place-items-center py-12 text-center">
+              <FileCode2 className="mb-3 h-10 w-10 text-muted-foreground" />
+              <p className="text-sm font-medium">
+                {searchTerm ? t('No actions match your search') : t('No groovy actions yet')}
+              </p>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                {searchTerm
+                  ? t('Try a different name or clear the search.')
+                  : t('Deploy a Groovy action to add custom automation that Unomi can run from rules.')}
+              </p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -308,7 +315,8 @@ const GroovyActionList: React.FC = () => {
                           {t('Test')}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => void handleDelete(action.id)}>
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

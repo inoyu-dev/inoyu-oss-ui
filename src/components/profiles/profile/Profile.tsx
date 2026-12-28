@@ -32,6 +32,7 @@ interface UnomiProfile {
     lastName: string;
     email: string;
     city?: string;
+    countryName?: string;
     firstVisit?: string;
     engagementScore?: number;
     lastActivityDate?: string;
@@ -132,10 +133,7 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
     // Intentionally omit `t` — i18n identity churn retriggers fetch and sticks loading.
   }, [profileId]);
 
-  console.log('Current state:', { loading, error, profile });
-
   if (loading) {
-    console.log('Rendering loading state');
     return (
       <div className="p-4">
         <Card>
@@ -149,7 +147,6 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
 
   // Show error state
   if (error) {
-    console.log('Rendering error state:', error);
     return (
       <div className="p-4">
         <Card>
@@ -166,7 +163,6 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
 
   // Show not found state
   if (!profile) {
-    console.log('Rendering not found state');
     return (
       <div className="p-4" data-testid="profile-not-found">
         <Card>
@@ -181,11 +177,11 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
     );
   }
 
-  console.log('Rendering full dashboard with profile:', profile);
-
   const profileInfo = {
-    name: `${profile.properties.firstName} ${profile.properties.lastName}`,
-    location: profile.properties.city || t('Unknown'),
+    name: [profile.properties.firstName, profile.properties.lastName].filter(Boolean).join(' ').trim()
+      || profile.properties.email
+      || 'Anonymous visitor',
+    location: profile.properties.city || profile.properties.countryName || t('Unknown'),
     customerSince: profile.properties.firstVisit
       ? new Date(profile.properties.firstVisit).toLocaleDateString()
       : t('Unknown')
@@ -202,18 +198,35 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
   };
 
   return (
-    <div className="p-4 space-y-4" data-testid="profile-detail">
-      <div className="mb-4 flex items-center justify-between gap-4">
+    <div className="p-4 space-y-3" data-testid="profile-detail">
+      <div className="mb-2 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{t('Profile Dashboard')}</h1>
-        {SessionReplayLink ? <SessionReplayLink profileId={profileId} /> : null}
+        <div className="flex items-center gap-2">
+          {SessionReplayLink ? <SessionReplayLink profileId={profileId} /> : null}
+          <Dialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="destructive">{t('Delete Profile')}</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{t('Confirm Deletion')}</DialogTitle>
+              </DialogHeader>
+              <p>{t('Are you sure you want to delete this profile?')}</p>
+              <div className="flex justify-end">
+                <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>{t('Cancel')}</Button>
+                <Button variant="destructive" onClick={handleDeleteProfile}>{t('Delete')}</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-3">
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle>{t('Profile Overview')}</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4 pt-0">
             <div className="flex items-center space-x-2">
               <User size={24} />
               <span>{profileInfo.name}</span>
@@ -230,11 +243,11 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle>{t('Engagement Score')}</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-4xl font-bold text-center">
+          <CardContent className="p-4 pt-0">
+            <div className="text-3xl font-bold text-center">
               {profile.properties.engagementScore != null
                 ? String(profile.properties.engagementScore)
                 : '—'}
@@ -248,11 +261,11 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle>{t('Lifetime Value')}</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-4xl font-bold text-center">
+          <CardContent className="p-4 pt-0">
+            <div className="text-3xl font-bold text-center">
               {profile.properties.lifetimeValue != null
                 ? `$${Number(profile.properties.lifetimeValue).toLocaleString()}`
                 : '—'}
@@ -366,21 +379,6 @@ const UnomiProfileDashboard: React.FC<UnomiProfileDashboardProps> = ({ profileId
         {WishlistTabContent ? <WishlistTabContent profileId={profileId} /> : null}
       </Tabs>
 
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogTrigger asChild>
-          <Button variant="destructive">{t('Delete Profile')}</Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('Confirm Deletion')}</DialogTitle>
-          </DialogHeader>
-          <p>{t('Are you sure you want to delete this profile?')}</p>
-          <div className="flex justify-end">
-            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>{t('Cancel')}</Button>
-            <Button variant="destructive" onClick={handleDeleteProfile}>{t('Delete')}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

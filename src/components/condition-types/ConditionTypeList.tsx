@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { displayTypeName } from '@/lib/display-type-name';
 
 interface ConditionType {
   itemId: string;
@@ -81,7 +82,7 @@ const ConditionTypeList: React.FC = () => {
       return {
         ...type,
         itemId: type.itemId || type.metadata.id || type.id || '',
-        scope: type.scope || type.metadata.scope || '',
+        scope: type.scope || type.metadata.scope || 'systemscope',
       };
     }
     
@@ -89,13 +90,13 @@ const ConditionTypeList: React.FC = () => {
     return {
       itemId: type.itemId || type.id || '',
       itemType: type.itemType,
-      scope: type.scope || '',
+      scope: type.scope || 'systemscope',
       version: type.version,
       metadata: {
         id: type.id || type.itemId || '',
         name: type.name || type.id || 'Unknown',
         description: type.description,
-        scope: type.scope || '',
+        scope: type.scope || 'systemscope',
         tags: type.tags,
         systemTags: type.systemTags,
         enabled: type.enabled !== undefined ? Boolean(type.enabled) : true,
@@ -189,10 +190,10 @@ const ConditionTypeList: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-1.5">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold">{t('Condition Types')}</h1>
+          <h1 className="text-2xl font-bold">{t('Condition Types')}</h1>
           {!canDeploy && (
             <p className="text-sm text-muted-foreground mt-1 flex items-center">
               <Lock className="h-3 w-3 mr-1" />
@@ -216,9 +217,9 @@ const ConditionTypeList: React.FC = () => {
       )}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="p-3 pb-1">
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Condition Types')}</CardTitle>
+            <CardTitle className="sr-only">{t('Condition Types')}</CardTitle>
             <div className="flex items-center space-x-2">
               <div className="relative">
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-text" />
@@ -235,16 +236,16 @@ const ConditionTypeList: React.FC = () => {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-2 pt-0">
           {filteredTypes.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               {searchTerm ? t('No condition types match your search') : t('No condition types found')}
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-0.5">
               {filteredTypes.map((type) => (
                 <Card key={type.itemId} className="border">
-                  <CardContent className="p-4">
+                  <CardContent className="px-3 py-1">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-3 flex-1">
                         <Button
@@ -261,7 +262,7 @@ const ConditionTypeList: React.FC = () => {
                         <Database className="h-5 w-5 text-secondary" />
                         <div className="flex-1">
                           <div className="flex items-center space-x-2">
-                            <h3 className="font-semibold">{type.metadata?.name || type.name || type.itemId || 'Unknown'}</h3>
+                            <h3 className="font-semibold">{displayTypeName(type.metadata?.name || type.name || type.itemId || 'Unknown')}</h3>
                             {type.metadata?.readOnly && (
                               <Badge variant="secondary">{t('Read-only')}</Badge>
                             )}
@@ -271,12 +272,12 @@ const ConditionTypeList: React.FC = () => {
                               <Badge variant="secondary">{t('Disabled')}</Badge>
                             )}
                           </div>
-                          {(type.metadata?.description || type.description) && (
+                          {expandedTypes.has(type.itemId) && (type.metadata?.description || type.description) && (
                             <p className="text-sm text-muted-foreground mt-1">{type.metadata?.description || type.description}</p>
                           )}
-                          <div className="flex items-center space-x-4 mt-2 text-sm text-muted-foreground">
+                          <div className="flex items-center space-x-4 mt-1 text-sm text-muted-foreground">
                             <span>ID: {type.itemId}</span>
-                            <span>Scope: {type.scope}</span>
+                            <span>Scope: {type.scope || 'systemscope'}</span>
                             {type.targetObjectTypes && type.targetObjectTypes.length > 0 && (
                               <span>Targets: {type.targetObjectTypes.join(', ')}</span>
                             )}
@@ -294,7 +295,8 @@ const ConditionTypeList: React.FC = () => {
                         </Button>
                         {canDeploy && !type.metadata?.readOnly && (
                           <Button variant="outline" size="sm" onClick={() => void handleDeleteType(type.itemId)}>
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            {t('Delete')}
                           </Button>
                         )}
                       </div>

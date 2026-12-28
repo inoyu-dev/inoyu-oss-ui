@@ -152,8 +152,11 @@ const UserListList: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">{t('User Lists')}</h1>
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t('User Lists')}</h1>
+          <p className="text-muted-foreground">{t('Group profiles into lists for campaigns and targeting')}</p>
+        </div>
         <Button onClick={handleCreateList}>
           <Plus className="h-4 w-4 mr-2" />
           {t('Create User List')}
@@ -170,7 +173,7 @@ const UserListList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('User Lists')}</CardTitle>
+            <CardTitle className="sr-only">{t('User Lists')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -250,7 +253,8 @@ const UserListList: React.FC = () => {
                           size="sm"
                           onClick={() => void handleDelete(list.id)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

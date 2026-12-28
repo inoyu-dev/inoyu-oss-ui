@@ -228,14 +228,14 @@ const PropertyTypeList: React.FC = () => {
       const targetOrder = ['profiles', 'sessions', 'other'];
 
       return (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {targetOrder.map((target) => {
             const items = grouped[target] || [];
             if (items.length === 0) return null;
 
             return (
-              <div key={target} className="space-y-3">
-                <div className="flex items-center space-x-3 pb-2 border-b">
+              <div key={target} className="space-y-1">
+                <div className="flex items-center space-x-3 pb-1 border-b">
                   <Badge
                     className={`text-sm font-semibold px-3 py-1 ${getTargetColor(target)}`}
                   >
@@ -249,7 +249,7 @@ const PropertyTypeList: React.FC = () => {
                     ({items.length} {items.length === 1 ? 'property type' : 'property types'})
                   </span>
                 </div>
-                <div className="space-y-3 pl-4">
+                <div className="space-y-1 pl-4">
                   {items.map((pt) => (
                     <PropertyTypeCard
                       key={pt.metadata.id}
@@ -283,15 +283,15 @@ const PropertyTypeList: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6" data-testid="property-types-list">
+    <div className="space-y-2" data-testid="property-types-list">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">{t('Property Types')}</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl font-bold">{t('Property Types')}</h1>
+          <p className="text-sm text-muted-foreground">
             {t('Manage property type definitions')}
           </p>
           {selectedTarget === 'all' && (
-            <div className="flex items-center space-x-4 mt-2">
+            <div className="flex items-center space-x-4 mt-1">
               <div className="flex items-center space-x-2">
                 <Badge className="bg-info-light text-info-dark border-info">
                   👤 Profiles: {targetCounts.profiles}
@@ -329,7 +329,7 @@ const PropertyTypeList: React.FC = () => {
         availableTags={availableTags}
       />
 
-      <div className="space-y-4">{renderListContent()}</div>
+      <div className="space-y-2">{renderListContent()}</div>
 
       <PropertyTypeDetailDialog
         propertyType={selectedPropertyType}

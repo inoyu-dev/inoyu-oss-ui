@@ -80,19 +80,20 @@ const SettingsPage: React.FC = () => {
   return (
     <ProtectedRoute>
       <Layout>
-        <div className="max-w-4xl mx-auto py-6 space-y-6" data-testid="settings-page">
+        <div className="max-w-6xl mx-auto py-4 space-y-4" data-testid="settings-page">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <SettingsIcon className="h-8 w-8" />
             {t('Settings')}
           </h1>
-          <p className="text-muted-foreground mt-2">
+          <p className="text-muted-foreground mt-1">
             {t('Customize your application preferences')}
           </p>
         </div>
 
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <Card>
-          <CardHeader>
+          <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2">
               <Palette className="h-5 w-5" />
               {t('Appearance')}
@@ -101,11 +102,11 @@ const SettingsPage: React.FC = () => {
               {t('Choose your preferred color scheme and theme')}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-3">
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
               <Label className="text-base font-semibold">{t('Theme')}</Label>
               <RadioGroup value={theme} onValueChange={(value) => setTheme(value as 'light' | 'dark' | 'system')} data-testid="theme-selector">
-                <div className="flex items-center space-x-2 p-4 rounded-lg border hover:bg-accent/50 transition-colors">
+                <div className="flex items-center space-x-2 px-3 py-2.5 rounded-lg border hover:bg-accent/50 transition-colors">
                   <RadioGroupItem value="light" id="light" />
                   <Label htmlFor="light" className="flex-1 flex items-center gap-3 cursor-pointer">
                     <Sun className="h-5 w-5" />
@@ -116,7 +117,7 @@ const SettingsPage: React.FC = () => {
                   </Label>
                 </div>
                 
-                <div className="flex items-center space-x-2 p-4 rounded-lg border hover:bg-accent/50 transition-colors">
+                <div className="flex items-center space-x-2 px-3 py-2.5 rounded-lg border hover:bg-accent/50 transition-colors">
                   <RadioGroupItem value="dark" id="dark" />
                   <Label htmlFor="dark" className="flex-1 flex items-center gap-3 cursor-pointer">
                     <Moon className="h-5 w-5" />
@@ -127,7 +128,7 @@ const SettingsPage: React.FC = () => {
                   </Label>
                 </div>
                 
-                <div className="flex items-center space-x-2 p-4 rounded-lg border hover:bg-accent/50 transition-colors">
+                <div className="flex items-center space-x-2 px-3 py-2.5 rounded-lg border hover:bg-accent/50 transition-colors">
                   <RadioGroupItem value="system" id="system" />
                   <Label htmlFor="system" className="flex-1 flex items-center gap-3 cursor-pointer">
                     <Monitor className="h-5 w-5" />
@@ -147,9 +148,9 @@ const SettingsPage: React.FC = () => {
 
             <Separator />
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               <Label className="text-base font-semibold">{t('Preview')}</Label>
-              <div className="p-4 rounded-lg border bg-card">
+              <div className="px-3 py-2.5 rounded-lg border bg-card">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm">{t('Current Theme')}:</span>
@@ -166,13 +167,13 @@ const SettingsPage: React.FC = () => {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="pb-3">
             <CardTitle>{t('Preferences')}</CardTitle>
             <CardDescription>
               {t('Additional application preferences')}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label htmlFor="notifications">{t('Notifications')}</Label>
@@ -226,6 +227,7 @@ const SettingsPage: React.FC = () => {
             </div>
           </CardContent>
         </Card>
+        </div>
         </div>
       </Layout>
     </ProtectedRoute>

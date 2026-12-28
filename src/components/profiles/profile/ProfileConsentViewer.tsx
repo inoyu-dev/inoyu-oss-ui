@@ -24,13 +24,6 @@ export function ProfileConsentViewer({ consent }: ProfileConsentViewerProps) {
   const [searchTerm, setSearchTerm] = React.useState('');
   const [expandedConsents, setExpandedConsents] = React.useState<string[]>([]);
 
-  // Debug logging
-  React.useEffect(() => {
-    console.log('ProfileConsentViewer received consent:', consent);
-    console.log('Consent type:', typeof consent);
-    console.log('Consent keys:', consent ? Object.keys(consent) : 'No consent data');
-  }, [consent]);
-
   const toggleConsent = (consentType: string) => {
     setExpandedConsents(prev => 
       prev.includes(consentType) 

@@ -24,13 +24,13 @@ const PropertyTypeCard: React.FC<PropertyTypeCardProps> = ({
       className="hover:shadow-md transition-shadow"
       data-testid={`property-type-item-${propertyType.metadata.id}`}
     >
-      <CardHeader className="pb-3">
+      <CardHeader className="px-3 py-1">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3 flex-1">
             <Tag className="h-5 w-5 text-secondary" />
             <div className="flex-1">
-              <CardTitle className="text-lg">{propertyType.metadata.name}</CardTitle>
-              <div className="flex items-center space-x-2 mt-1 flex-wrap">
+              <CardTitle className="text-base">{propertyType.metadata.name}</CardTitle>
+              <div className="flex items-center space-x-2 mt-0.5 flex-wrap">
                 <Badge variant="outline" className="text-xs">
                   ID: {propertyType.metadata.id}
                 </Badge>

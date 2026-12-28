@@ -9,12 +9,12 @@ const Dashboard: React.FC = () => {
   const dashboardRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={dashboardRef} className="flex flex-col gap-6 p-6" data-testid="dashboard">
+    <div ref={dashboardRef} className="flex flex-col gap-3" data-testid="dashboard">
       <RealtimeData />
-      <div className="min-h-80">
+      <div className="min-h-0">
         <EventList
           condition={{ type: 'matchAllCondition' }}
-          limit={8}
+          limit={4}
           defaultRefreshInterval={30000}
         />
       </div>

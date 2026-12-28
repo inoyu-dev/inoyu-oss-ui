@@ -167,37 +167,54 @@ function CompactSchemaView({
   schema: JsonSchema;
   formatDateTime: (timestamp: string) => { date: string; time: string; timezone: string };
 }) {
-  const { date, time, timezone } = formatDateTime(event.timeStamp);
+  const { date, time } = formatDateTime(event.timeStamp);
   
-  // Find the most important property to display
   const schemaProps = getSchemaProperties(schema);
-  const importantProp = schemaProps.find(p => 
-    ['url', 'title', 'name', 'id', 'elementId'].includes(p.path)
-  ) || schemaProps[0];
+  const importantProp =
+    schemaProps.find((p) => p.path.startsWith('target.')) ||
+    schemaProps.find((p) =>
+      ['url', 'title', 'name', 'pageName', 'pagePath', 'destinationURL', 'id', 'elementId'].includes(
+        p.path.split('.').pop() || p.path
+      )
+    ) ||
+    schemaProps.find((p) => !p.path.startsWith('source.')) ||
+    schemaProps[0];
 
-  const displayValue = importantProp
+  const rawValue = importantProp
     ? getPropertyValue(event as unknown as Record<string, unknown>, importantProp.path)
     : event.eventType;
+  const displayValue =
+    formatEventDisplayValue(event.target) ||
+    formatEventDisplayValue(rawValue) ||
+    formatEventDisplayValue(event.properties) ||
+    event.eventType;
+
+  const title = humanizeEventTitle(schema.title || schema.self?.name || event.eventType);
 
   return (
-    <div className="flex items-center space-x-2 p-2 bg-muted">
-      <div className="min-w-[100px] text-foreground">
-        <div className="text-[10px] font-medium">{date}</div>
-        <div className="text-[10px]">{time}</div>
-        <div className="text-[8px] text-muted-foreground">{timezone}</div>
+    <div className="flex items-center space-x-3 p-2">
+      <div className="min-w-[108px] text-foreground">
+        <div className="text-xs font-medium">{date}</div>
+        <div className="text-xs text-muted-foreground">{time}</div>
       </div>
-      <div className="flex-1">
-        <div className="text-xs font-medium text-foreground">
-          {schema.title || schema.self?.name || event.eventType}
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-medium text-foreground">
+          {title}
         </div>
-        {displayValue !== null && displayValue !== undefined && (
-          <p className="text-[10px] text-muted-foreground truncate">
-            {importantProp?.metadata?.title || importantProp?.path}: {String(displayValue)}
+        {displayValue && (
+          <p className="text-xs text-muted-foreground truncate">
+            {displayValue}
           </p>
         )}
       </div>
     </div>
   );
+}
+
+function humanizeEventTitle(value: string): string {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/^./, (char) => char.toUpperCase());
 }
 
 function FullSchemaView({
@@ -458,4 +475,36 @@ function getPropertyValue(
   }
 
   return current;
+}
+
+function formatEventDisplayValue(value: unknown): string {
+  if (value == null) {
+    return '';
+  }
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(formatEventDisplayValue).filter(Boolean).join(', ');
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const nested =
+      record.pageInfo && typeof record.pageInfo === 'object'
+        ? (record.pageInfo as Record<string, unknown>)
+        : record.properties && typeof record.properties === 'object'
+          ? (record.properties as Record<string, unknown>)
+          : record;
+    const pageInfo =
+      nested.pageInfo && typeof nested.pageInfo === 'object'
+        ? (nested.pageInfo as Record<string, unknown>)
+        : nested;
+    for (const key of ['pageName', 'pagePath', 'destinationURL', 'url', 'title', 'name', 'itemId', 'id']) {
+      const candidate = pageInfo[key] ?? nested[key] ?? record[key];
+      if (typeof candidate === 'string' && candidate.trim()) {
+        return candidate;
+      }
+    }
+  }
+  return '';
 }

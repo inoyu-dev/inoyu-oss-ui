@@ -13,6 +13,13 @@ interface ProfilePropertiesViewerProps {
   onSaved?: (properties: Record<string, unknown>) => void;
 }
 
+function formatPropertyLabel(value: string): string {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 function setNestedValue(
   target: Record<string, unknown>,
   path: string,
@@ -91,6 +98,12 @@ export function ProfilePropertiesViewer({
     if (value === undefined) return 'undefined';
     if (Array.isArray(value)) return JSON.stringify(value, null, 2);
     if (typeof value === 'object') return JSON.stringify(value, null, 2);
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+      const parsed = new Date(value);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+      }
+    }
     return String(value);
   };
 
@@ -164,7 +177,7 @@ export function ProfilePropertiesViewer({
 
   return (
     <Card className="w-full">
-      <CardHeader>
+      <CardHeader className="p-4 pb-2">
         <CardTitle className="flex items-center justify-between gap-4 flex-wrap">
           <span>Profile Properties</span>
           <div className="relative w-64">
@@ -178,88 +191,111 @@ export function ProfilePropertiesViewer({
           </div>
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        <ScrollArea className="h-[600px] pr-4">
+      <CardContent className="p-4 pt-0">
+        <ScrollArea className="max-h-[calc(100vh-27rem)] pr-4 pb-1">
           {filteredGroups.length === 0 ? (
             <div className="text-center text-muted-foreground py-8">
               <p>No properties found matching your search.</p>
             </div>
           ) : (
-            filteredGroups.map(([groupName, props]) => (
-              <div key={groupName} className="mb-4">
+            filteredGroups.map(([groupName, props]) => {
+              const propertyEntries = Object.entries(props);
+              const isScalarGroup =
+                propertyEntries.length === 1 &&
+                (propertyEntries[0][0] === groupName || propertyEntries[0][0] === '');
+
+              const renderProperty = (key: string, value: unknown, label: string) => {
+                const path = fullPathFor(groupName, key);
+                const isEditing = editingPath === path;
+                return (
+                  <div key={key} className="px-2 py-1.5 hover:bg-accent/50 rounded-md">
+                    {isEditing ? (
+                      <div className="space-y-2">
+                        <div className="font-medium text-sm">{label}</div>
+                        <Input
+                          value={draftValue}
+                          onChange={(e) => setDraftValue(e.target.value)}
+                          data-testid="profile-property-edit"
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => void saveEdit()}
+                            disabled={saving}
+                          >
+                            <Save className="h-3.5 w-3.5 mr-1" />
+                            Save
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditingPath(null)}
+                            disabled={saving}
+                          >
+                            <X className="h-3.5 w-3.5 mr-1" />
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-[minmax(8rem,13rem)_minmax(0,1fr)_auto] items-center gap-3">
+                        <div className="font-medium text-sm">{label}</div>
+                        <pre className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
+                          {formatValue(value)}
+                        </pre>
+                        {profileId ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            aria-label={`Edit ${label}`}
+                            onClick={() => startEdit(path, value)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              if (isScalarGroup) {
+                const [key, value] = propertyEntries[0];
+                return (
+                  <div key={groupName} className="mb-1 border-b border-border/60 last:border-0">
+                    {renderProperty(key, value, formatPropertyLabel(groupName))}
+                  </div>
+                );
+              }
+
+              return (
+              <div key={groupName} className="mb-1">
                 <button
                   type="button"
                   onClick={() => toggleGroup(groupName)}
-                  className="flex items-center gap-2 w-full text-left p-2 hover:bg-accent rounded-md"
+                  className="flex items-center gap-2 w-full text-left p-1.5 hover:bg-accent rounded-md"
                 >
                   <span className="transform transition-transform duration-200">
                     {expandedGroups.includes(groupName) ? '▼' : '▶'}
                   </span>
-                  <h3 className="text-lg font-semibold capitalize">{groupName}</h3>
+                  <h3 className="text-base font-semibold">{formatPropertyLabel(groupName)}</h3>
                   <span className="text-muted-foreground text-sm">
-                    ({Object.keys(props).length} properties)
+                    ({propertyEntries.length} {propertyEntries.length === 1 ? 'property' : 'properties'})
                   </span>
                 </button>
 
                 {expandedGroups.includes(groupName) && (
                   <div className="mt-2 pl-6">
-                    {Object.entries(props).map(([key, value]) => {
-                      const path = fullPathFor(groupName, key);
-                      const isEditing = editingPath === path;
-                      return (
-                        <div key={key} className="py-2 px-4 hover:bg-accent/50 rounded-md">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="font-medium text-sm">{key}</div>
-                            {profileId && !isEditing ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => startEdit(path, value)}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                            ) : null}
-                          </div>
-                          {isEditing ? (
-                            <div className="mt-2 space-y-2">
-                              <Input
-                                value={draftValue}
-                                onChange={(e) => setDraftValue(e.target.value)}
-                                data-testid="profile-property-edit"
-                              />
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  onClick={() => void saveEdit()}
-                                  disabled={saving}
-                                >
-                                  <Save className="h-3.5 w-3.5 mr-1" />
-                                  Save
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setEditingPath(null)}
-                                  disabled={saving}
-                                >
-                                  <X className="h-3.5 w-3.5 mr-1" />
-                                  Cancel
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            <pre className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">
-                              {formatValue(value)}
-                            </pre>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {propertyEntries.map(([key, value]) =>
+                      renderProperty(key, value, formatPropertyLabel(key))
+                    )}
                   </div>
                 )}
               </div>
-            ))
+              );
+            })
           )}
         </ScrollArea>
       </CardContent>

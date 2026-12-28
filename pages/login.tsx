@@ -3,6 +3,7 @@ import { NextPage } from 'next';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next/pages';
 import { useAuth } from '../src/contexts/AuthContext';
+import { AuthBrandHeader } from '../src/components/auth/AuthBrandHeader';
 
 const Login: NextPage = () => {
   const { t } = useTranslation('common');
@@ -53,7 +54,25 @@ const Login: NextPage = () => {
       );
       if (success) {
         const next = typeof router.query.next === 'string' ? router.query.next : '/';
-        router.push(next.startsWith('/') ? next : '/');
+        if (next.startsWith('/') && next !== '/') {
+          router.push(next);
+          return;
+        }
+        if (effectiveType === 'admin') {
+          try {
+            const tenantRes = await fetch('/api/config/tenant');
+            if (tenantRes.ok) {
+              const tenant = await tenantRes.json();
+              if (tenant.supportsTenants && tenant.tenantAdminEnabled && !tenant.activeTenant?.tenantId) {
+                router.push('/tenants');
+                return;
+              }
+            }
+          } catch {
+            // Fall through to the home page; the tenant banner can still redirect.
+          }
+        }
+        router.push('/');
       }
     } catch (error) {
       console.error('Login failed', error);
@@ -63,19 +82,17 @@ const Login: NextPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
-            {t('Sign in to your account')}
-          </h2>
-          {optionsLoaded && needsTenantBootstrap && (
-            <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
-              {t('No tenants exist yet. Sign in as System Admin to create a tenant.')}
-            </p>
-          )}
-        </div>
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit} data-testid="login-form">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 dark:from-gray-900 dark:to-gray-950 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full space-y-8 rounded-2xl border border-slate-200 bg-white p-8 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <AuthBrandHeader
+          title={t('Sign in to your account')}
+          subtitle={
+            optionsLoaded && needsTenantBootstrap
+              ? t('No tenants exist yet. Sign in as System Admin to create a tenant.')
+              : t('Use your admin or tenant credentials to open the workspace.')
+          }
+        />
+        <form className="mt-2 space-y-6" onSubmit={handleSubmit} data-testid="login-form">
           <input type="hidden" name="remember" value="true" />
           
           {/* Login Type Selection — tenant option only when tenants exist */}

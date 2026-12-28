@@ -21,7 +21,28 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Activity, Users, TrendingUp, Globe } from 'lucide-react';
 import { getProfileEvents } from '@/services/client/UnomiClientService';
+import type { UnomiEvent } from '@/services/client/unomi-types';
 import { chartColors, getChartColor } from '@/lib/chartColors';
+
+function eventProfileId(event: UnomiEvent): string | undefined {
+  if (typeof event.profileId === 'string' && event.profileId) {
+    return event.profileId;
+  }
+  if (typeof event.properties?.profileId === 'string' && event.properties.profileId) {
+    return event.properties.profileId;
+  }
+  return undefined;
+}
+
+function eventSessionId(event: UnomiEvent): string | undefined {
+  if (typeof event.sessionId === 'string' && event.sessionId) {
+    return event.sessionId;
+  }
+  if (typeof event.properties?.sessionId === 'string' && event.properties.sessionId) {
+    return event.properties.sessionId;
+  }
+  return eventProfileId(event);
+}
 
 // Types for our real-time data
 interface RealtimeMetrics {
@@ -74,15 +95,11 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
       const profilesData = await profilesResponse.json();
       const totalProfiles = profilesData.totalSize || profilesData.list?.length || 0;
       
-      console.log('Profiles data:', { totalSize: profilesData.totalSize, listLength: profilesData.list?.length });
-
       // Fetch recent events for analysis
       const recentEvents = await getProfileEvents({
         type: 'matchAllCondition',
         parameterValues: {}
-      }, 100);
-      
-      console.log('Recent events:', recentEvents.length, 'events found');
+      }, 500);
 
       // Calculate events from last hour
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
@@ -90,15 +107,15 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
         new Date(event.timeStamp) > oneHourAgo
       ).length;
 
-      // Calculate active sessions (profiles with events in last 30 minutes)
+      // Calculate active sessions from events in the last 30 minutes
       const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
-      const activeProfileIds = new Set(
+      const activeSessionIds = new Set(
         recentEvents
           .filter(event => new Date(event.timeStamp) > thirtyMinutesAgo)
-          .map(event => event.properties?.profileId || event.itemId || event.source?.itemId)
+          .map(eventSessionId)
           .filter(Boolean)
       );
-      const activeSessions = activeProfileIds.size;
+      const activeSessions = activeSessionIds.size;
 
       // Process the data
       const eventTypeCounts: Record<string, number> = {};
@@ -111,17 +128,20 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
         const eventType = event.eventType || 'unknown';
         eventTypeCounts[eventType] = (eventTypeCounts[eventType] || 0) + 1;
 
-        // Group by hour
+        // Group by hour for the last 24 hours
+        const eventTime = new Date(event.timeStamp).getTime();
+        if (Number.isNaN(eventTime) || eventTime < Date.now() - 24 * 60 * 60 * 1000) {
+          return;
+        }
         const eventHour = new Date(event.timeStamp).getHours();
         const hourKey = `${eventHour}:00`;
         if (!hourlyData[hourKey]) {
           hourlyData[hourKey] = { events: 0, profiles: new Set() };
         }
         hourlyData[hourKey].events++;
-        // Try different possible locations for profileId
-        const profileId = event.properties?.profileId || event.itemId || event.source?.itemId;
+        const profileId = eventProfileId(event);
         if (profileId) {
-          hourlyData[hourKey].profiles.add(profileId as string);
+          hourlyData[hourKey].profiles.add(profileId);
         }
 
         // Count device types
@@ -155,13 +175,16 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           color: COLORS[index % COLORS.length]
         }));
 
-      const hourlyEvents = Object.entries(hourlyData)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([hour, data]) => ({
+      const hourlyEvents = Array.from({ length: 24 }, (_, index) => {
+        const bucket = new Date(Date.now() - (23 - index) * 60 * 60 * 1000);
+        const hour = `${bucket.getHours()}:00`;
+        const data = hourlyData[hour];
+        return {
           hour,
-          events: data.events,
-          profiles: data.profiles.size
-        }));
+          events: data?.events ?? 0,
+          profiles: data?.profiles.size ?? 0,
+        };
+      });
 
       const eventTypes = Object.entries(eventTypeCounts)
         .map(([type, count]) => ({
@@ -170,6 +193,21 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           percentage: (count / recentEvents.length) * 100
         }))
         .sort((a, b) => b.count - a.count);
+
+      if (Object.keys(geoCounts).every((country) => country === 'unknown')) {
+        for (const profile of profilesData.list || []) {
+          const country = profile?.properties?.countryName;
+          if (typeof country !== 'string' || !country) continue;
+          if (!geoCounts[country]) {
+            geoCounts[country] = { users: new Set(), events: 0 };
+          }
+          geoCounts[country].events += 1;
+          if (profile.itemId) {
+            geoCounts[country].users.add(profile.itemId);
+          }
+        }
+        delete geoCounts.unknown;
+      }
 
       const geographicData = Object.entries(geoCounts)
         .map(([country, data]) => ({
@@ -211,9 +249,14 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   useEffect(() => {
     fetchRealtimeData();
-    
+    const retry = window.setTimeout(() => {
+      void fetchRealtimeData();
+    }, 1800);
     const interval = setInterval(fetchRealtimeData, refreshInterval);
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(retry);
+      clearInterval(interval);
+    };
   }, [refreshInterval]);
 
   if (loading && !metrics) {
@@ -260,7 +303,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
 
   return (
     <Card className="h-full flex flex-col" data-testid="dashboard-realtime-data">
-      <CardHeader className="flex-shrink-0">
+      <CardHeader className="flex-shrink-0 p-4 pb-2">
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="h-5 w-5" />
@@ -271,25 +314,25 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
           </Badge>
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex-1 flex flex-col">
+      <CardContent className="flex-1 flex flex-col p-4 pt-0">
         {/* Key Metrics */}
-        <div className="grid grid-cols-4 gap-3 mb-4 flex-shrink-0">
-          <div className="text-center p-3 bg-info-lighter rounded-lg">
+        <div className="grid grid-cols-4 gap-2 mb-3 flex-shrink-0">
+          <div className="text-center p-2 bg-info-lighter rounded-lg">
             <Users className="h-4 w-4 mx-auto mb-1 text-info" />
             <div className="text-lg font-bold text-info">{metrics?.totalProfiles}</div>
             <div className="text-xs text-muted-foreground">Profiles</div>
           </div>
-          <div className="text-center p-3 bg-success-lighter rounded-lg">
+          <div className="text-center p-2 bg-success-lighter rounded-lg">
             <Activity className="h-4 w-4 mx-auto mb-1 text-success" />
             <div className="text-lg font-bold text-success">{metrics?.activeSessions}</div>
             <div className="text-xs text-muted-foreground">Sessions</div>
           </div>
-          <div className="text-center p-3 bg-secondary-light rounded-lg">
+          <div className="text-center p-2 bg-secondary-light rounded-lg">
             <TrendingUp className="h-4 w-4 mx-auto mb-1 text-secondary" />
             <div className="text-lg font-bold text-secondary">{metrics?.eventsLastHour}</div>
             <div className="text-xs text-muted-foreground">Events (1h)</div>
           </div>
-          <div className="text-center p-3 bg-warning-lighter rounded-lg">
+          <div className="text-center p-2 bg-warning-lighter rounded-lg">
             <Globe className="h-4 w-4 mx-auto mb-1 text-warning" />
             <div className="text-lg font-bold text-warning">{metrics?.geographicData.length}</div>
             <div className="text-xs text-muted-foreground">Countries</div>
@@ -305,12 +348,12 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
             <TabsTrigger value="types">Event Types</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="events" className="mt-4 flex-1 min-h-0">
-            <div className="h-72">
+          <TabsContent value="events" className="mt-3 flex-1 min-h-0">
+            <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={metrics?.hourlyEvents}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="hour" />
+                  <XAxis dataKey="hour" minTickGap={28} />
                   <YAxis />
                   <Tooltip />
                   <Legend />
@@ -321,6 +364,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                     stroke={getChartColor(0)} 
                     fill={getChartColor(0)} 
                     name="Events"
+                    isAnimationActive={false}
                   />
                   <Area 
                     type="monotone" 
@@ -329,14 +373,15 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                     stroke={getChartColor(1)} 
                     fill={getChartColor(1)} 
                     name="Active Profiles"
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </TabsContent>
 
-          <TabsContent value="geography" className="mt-4 flex-1 min-h-0">
-            <div className="h-72">
+          <TabsContent value="geography" className="mt-3 flex-1 min-h-0">
+            <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics?.geographicData}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -344,15 +389,15 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                   <YAxis />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="users" fill={getChartColor(0)} name="Users" />
-                  <Bar dataKey="events" fill={getChartColor(1)} name="Events" />
+                  <Bar dataKey="users" fill={getChartColor(0)} name="Users" isAnimationActive={false} />
+                  <Bar dataKey="events" fill={getChartColor(1)} name="Events" isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </TabsContent>
 
-          <TabsContent value="devices" className="mt-4 flex-1 min-h-0">
-            <div className="h-72">
+          <TabsContent value="devices" className="mt-3 flex-1 min-h-0">
+            <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -361,9 +406,10 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                     cy="50%"
                     labelLine={false}
                     label={({ device, percentage }) => `${device} (${percentage.toFixed(1)}%)`}
-                    outerRadius={100}
+                    outerRadius={72}
                     fill={getChartColor(0)}
                     dataKey="count"
+                    isAnimationActive={false}
                   >
                     {metrics?.deviceTypes.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -375,8 +421,8 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
             </div>
           </TabsContent>
 
-          <TabsContent value="types" className="mt-4 flex-1 min-h-0">
-            <div className="h-72">
+          <TabsContent value="types" className="mt-3 flex-1 min-h-0">
+            <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={metrics?.eventTypes}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -390,6 +436,7 @@ const RealtimeData: React.FC<RealtimeDataProps> = ({ refreshInterval = 30000 }) 
                     stroke={getChartColor(0)} 
                     strokeWidth={2}
                     name="Event Count"
+                    isAnimationActive={false}
                   />
                 </LineChart>
               </ResponsiveContainer>
