@@ -14,6 +14,7 @@ import { PropertyDisplayMapping } from '@/utils/propertyDisplayMappings';
 const EVENT_RENDERERS: Record<string, React.ComponentType<{ event: UnomiEvent, compact: boolean }>> = {
   'click': ClickEventRenderer,
   'page_view': PageViewRenderer,
+  'view': PageViewRenderer,
   'form_submit': FormSubmitRenderer,
   'purchase': PurchaseRenderer,
   'social_interaction': SocialInteractionRenderer,

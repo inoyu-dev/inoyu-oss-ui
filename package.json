@@ -20,7 +20,10 @@
     "test:e2e:ui": "playwright test --config playwright.config.ts --ui",
     "test:e2e:ci": "playwright test --config playwright.config.ts --workers=2 --retries=1",
     "test:e2e:unomi-2.7": "UNOMI_VERSION=2.7 playwright test --config playwright.config.ts",
-    "test:e2e:unomi-4.0": "UNOMI_VERSION=4.0 playwright test --config playwright.config.ts"
+    "test:e2e:unomi-4.0": "UNOMI_VERSION=4.0 playwright test --config playwright.config.ts",
+    "visual:capture": "bash scripts/visual-capture.sh",
+    "visual:screens": "bash scripts/visual-capture.sh --screens-only",
+    "visual:demos": "bash scripts/visual-capture.sh --demos-only"
   },
   "engines": {
     "node": ">=24"

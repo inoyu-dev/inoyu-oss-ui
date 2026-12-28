@@ -622,7 +622,11 @@ export async function getAuthHeaders(endpoint: string, req?: RequestWithCookies)
   return {};
 }
 
-export async function getAuthCredentials(endpoint: string, req?: RequestWithCookies): Promise<{ username: string; password: string } | null> {
+export async function getAuthCredentials(
+  endpoint: string,
+  req?: RequestWithCookies,
+  options?: { trustedPublic?: boolean },
+): Promise<{ username: string; password: string } | null> {
   const config = getUnomiConfig(req);
 
   if (!isUnomiV3()) {
@@ -632,7 +636,8 @@ export async function getAuthCredentials(endpoint: string, req?: RequestWithCook
     };
   }
 
-  if (!endpoint.includes('/context.json') && !endpoint.includes('/eventcollector')) {
+  const isPublicCollector = endpoint.includes('/context.json') || endpoint.includes('/eventcollector');
+  if (!isPublicCollector || options?.trustedPublic) {
     if (config.privateApiKey && config.tenantId) {
       return {
         username: config.tenantId,

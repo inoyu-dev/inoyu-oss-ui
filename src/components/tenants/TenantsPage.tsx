@@ -222,13 +222,11 @@ const TenantsPage: NextPage = () => {
           })
         );
         setInTenantContext(true);
+        window.location.href = '/';
+        return;
       }
 
       setSuccess(`Switched to tenant: ${credentials.name || credentials.tenantId}`);
-
-      setTimeout(() => {
-        window.location.href = '/';
-      }, 1000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to switch tenant context');
     } finally {

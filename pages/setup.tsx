@@ -2,6 +2,7 @@ import React, { FormEvent, useEffect, useState } from 'react';
 import { NextPage } from 'next';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next/pages';
+import { AuthBrandHeader } from '../src/components/auth/AuthBrandHeader';
 
 type SetupStatus = {
   needsSetup: boolean;
@@ -32,9 +33,6 @@ const Setup: NextPage = () => {
       .then((data: SetupStatus) => {
         setStatus(data);
         setEmail(data.adminEmail || '');
-        if (!data.needsSetup) {
-          router.replace('/login');
-        }
       })
       .catch(() => {
         setError(t('Could not load setup status'));
@@ -79,20 +77,47 @@ const Setup: NextPage = () => {
   };
 
   const needsTenant = Boolean(status?.supportsTenants && !status?.tenantsExist);
+  const setupComplete = Boolean(status && !status.needsSetup);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900 dark:text-white">
-            {t('Set up this Inoyu UI')}
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
-            {t('Change the bootstrap password, confirm Unomi, and create the first tenant. After login, open Users to invite a teammate.')}
-          </p>
-        </div>
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 dark:from-gray-900 dark:to-gray-950 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full space-y-8 rounded-2xl border border-slate-200 bg-white p-8 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <AuthBrandHeader
+          title={setupComplete ? t('Setup is complete') : t('Set up this Inoyu UI')}
+          subtitle={
+            setupComplete
+              ? t('This workspace is ready. Sign in to manage tenants, users, and customer data.')
+              : t('Change the bootstrap password, confirm Unomi, and create the first tenant. After login, open Users to invite a teammate.')
+          }
+        />
+        {!status && !error && (
+          <p className="text-center text-sm text-gray-600 dark:text-gray-400">{t('Loading setup…')}</p>
+        )}
+        {setupComplete && (
+          <div className="space-y-4" data-testid="setup-complete">
+            <div
+              className={`text-sm rounded-md p-3 border ${
+                status?.unomiConnected
+                  ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-200'
+                  : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+              }`}
+              data-testid="setup-unomi-status"
+            >
+              {status?.unomiConnected
+                ? t('Unomi is reachable')
+                : t('Unomi is not reachable yet. Start the stack, then retry.')}
+            </div>
+            <button
+              type="button"
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
+              onClick={() => router.push('/login')}
+            >
+              {t('Continue to sign in')}
+            </button>
+          </div>
+        )}
 
-        {status && (
+        {!setupComplete && status && (
           <div
             className={`text-sm rounded-md p-3 border ${
               status.unomiConnected
@@ -107,7 +132,8 @@ const Setup: NextPage = () => {
           </div>
         )}
 
-        <form className="mt-8 space-y-4" onSubmit={handleSubmit} data-testid="setup-form">
+        {status && !setupComplete && (
+        <form className="mt-2 space-y-4" onSubmit={handleSubmit} data-testid="setup-form">
           <div>
             <label htmlFor="setup-email" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               {t('Email address')}
@@ -214,6 +240,7 @@ const Setup: NextPage = () => {
             {saving ? t('Saving...') : t('Finish setup')}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

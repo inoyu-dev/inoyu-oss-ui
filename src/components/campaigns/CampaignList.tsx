@@ -44,6 +44,12 @@ interface CampaignWithStats extends UnomiMetadata {
   status?: 'active' | 'upcoming' | 'ended';
 }
 
+function formatConversionRate(rate: number): string {
+  const pct = rate <= 1 ? rate * 100 : rate;
+  const rounded = Math.round(pct * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`;
+}
+
 const CampaignList: React.FC = () => {
   const { t } = useTranslation();
   const { getComponent } = useComponentRegistry();
@@ -186,8 +192,11 @@ const CampaignList: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">{t('Campaigns')}</h1>
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Campaigns')}</h1>
+          <p className="text-muted-foreground">{t('Run campaigns and review reach and conversion')}</p>
+        </div>
         <Button onClick={handleCreateCampaign}>
           <Plus className="h-4 w-4 mr-2" />
           {t('Create Campaign')}
@@ -204,7 +213,7 @@ const CampaignList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Campaigns')}</CardTitle>
+            <CardTitle className="sr-only">{t('Campaigns')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -267,7 +276,7 @@ const CampaignList: React.FC = () => {
                                 </span>
                                 <span className="flex items-center">
                                   <BarChart3 className="h-3 w-3 mr-1" />
-                                  {campaign.stats.conversionRate.toFixed(2)}% {t('conversion')}
+                                  {formatConversionRate(campaign.stats.conversionRate)} {t('conversion')}
                                 </span>
                               </>
                             )}
@@ -306,7 +315,8 @@ const CampaignList: React.FC = () => {
                           size="sm"
                           onClick={() => handleDeleteCampaign(campaign.id)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

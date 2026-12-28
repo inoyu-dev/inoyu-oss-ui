@@ -104,8 +104,11 @@ const ScoringList: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">{t('Scoring')}</h1>
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Scoring')}</h1>
+          <p className="text-muted-foreground">{t('Score profiles from visits, activity, and other signals')}</p>
+        </div>
         <Button onClick={handleCreateScoring}>
           <Plus className="h-4 w-4 mr-2" />
           {t('Create Scoring')}
@@ -122,7 +125,7 @@ const ScoringList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Scoring Definitions')}</CardTitle>
+            <CardTitle className="sr-only">{t('Scoring Definitions')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -197,7 +200,8 @@ const ScoringList: React.FC = () => {
                           size="sm"
                           onClick={() => handleDeleteScoring(scoring.id)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

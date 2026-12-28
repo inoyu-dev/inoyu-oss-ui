@@ -7,7 +7,7 @@ const JsonSchemasPage: NextPage = () => (
   <RegistryPage
     route="/json-schemas"
     defaultComponent={JsonSchemaList}
-    className="container mx-auto py-6"
+    className="container mx-auto"
   />
 );
 

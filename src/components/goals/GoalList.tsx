@@ -132,8 +132,11 @@ const GoalList: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">{t('Goals')}</h1>
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Goals')}</h1>
+          <p className="text-muted-foreground">{t('Track conversions and review goal reports')}</p>
+        </div>
         <Button onClick={handleCreateGoal}>
           <Plus className="h-4 w-4 mr-2" />
           {t('Create Goal')}
@@ -150,7 +153,7 @@ const GoalList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Goals')}</CardTitle>
+            <CardTitle className="sr-only">{t('Goals')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
@@ -235,7 +238,8 @@ const GoalList: React.FC = () => {
                           size="sm"
                           onClick={() => handleDeleteGoal(goal.id)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          {t('Delete')}
                         </Button>
                       </div>
                     </div>

@@ -22,3 +22,4 @@ scripts/.staging-state.json
 .env*.local
 tsconfig.tsbuildinfo
 verification-assets/
+visual-assets/

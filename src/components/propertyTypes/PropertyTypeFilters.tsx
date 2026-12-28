@@ -24,55 +24,49 @@ const PropertyTypeFilters: React.FC<PropertyTypeFiltersProps> = ({
 }) => {
   return (
     <Card>
-      <CardContent className="pt-6">
-        <div className="space-y-4">
-          <div className="flex items-center space-x-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search property types by ID, name, description, tags, or type..."
-                value={searchTerm}
-                onChange={(e) => onSearchChange(e.target.value)}
-                className="pl-10"
-              />
-            </div>
+      <CardContent className="p-3">
+        <div className="flex items-center gap-4">
+          <div className="flex-1 relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search property types by ID, name, description, tags, or type..."
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="pl-10"
+            />
           </div>
-
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-2">
-              <Filter className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">Target:</span>
+          <div className="flex items-center space-x-2 shrink-0">
+            <Filter className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Target:</span>
+            <select
+              value={selectedTarget}
+              onChange={(e) => onTargetChange(e.target.value as typeof selectedTarget)}
+              className="px-3 py-1 border rounded-md text-sm"
+            >
+              <option value="all">All</option>
+              <option value="profiles">Profiles</option>
+              <option value="sessions">Sessions</option>
+            </select>
+          </div>
+          {availableTags.length > 0 && (
+            <div className="flex items-center space-x-2 shrink-0">
+              <Tag className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm font-medium">Tag:</span>
               <select
-                value={selectedTarget}
-                onChange={(e) => onTargetChange(e.target.value as typeof selectedTarget)}
+                value={selectedTag || ''}
+                onChange={(e) => onTagChange(e.target.value || null)}
                 className="px-3 py-1 border rounded-md text-sm"
               >
-                <option value="all">All</option>
-                <option value="profiles">Profiles</option>
-                <option value="sessions">Sessions</option>
+                <option value="">All Tags</option>
+                {availableTags.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
               </select>
             </div>
-
-            {availableTags.length > 0 && (
-              <div className="flex items-center space-x-2">
-                <Tag className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">Tag:</span>
-                <select
-                  value={selectedTag || ''}
-                  onChange={(e) => onTagChange(e.target.value || null)}
-                  className="px-3 py-1 border rounded-md text-sm"
-                >
-                  <option value="">All Tags</option>
-                  {availableTags.map((tag) => (
-                    <option key={tag} value={tag}>
-                      {tag}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </CardContent>
     </Card>

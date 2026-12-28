@@ -20,7 +20,9 @@ export default function GoalReportViewer({ goal, report }: GoalReportViewerProps
   };
 
   const formatPercentage = (value: number): string => {
-    return `${(value * 100).toFixed(2)}%`;
+    const pct = value <= 1 ? value * 100 : value;
+    const rounded = Math.round(pct * 10) / 10;
+    return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`;
   };
 
   return (

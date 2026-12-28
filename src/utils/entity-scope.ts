@@ -3,6 +3,11 @@ import { supportsTenants } from '@/lib/unomi-config';
 
 /** Parse admin_tenant_context JSON and return tenantId only (never the raw blob). */
 export function tenantIdFromAdminContext(): string | undefined {
+  return adminTenantPreview()?.tenantId;
+}
+
+/** Tenant id and display name from local storage. Never returns API keys. */
+export function adminTenantPreview(): { tenantId: string; name?: string } | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
@@ -11,8 +16,14 @@ export function tenantIdFromAdminContext(): string | undefined {
     return undefined;
   }
   try {
-    const parsed = JSON.parse(raw) as { tenantId?: string };
-    return typeof parsed.tenantId === 'string' ? parsed.tenantId : undefined;
+    const parsed = JSON.parse(raw) as { tenantId?: string; name?: string };
+    if (typeof parsed.tenantId !== 'string' || !parsed.tenantId) {
+      return undefined;
+    }
+    return {
+      tenantId: parsed.tenantId,
+      name: typeof parsed.name === 'string' && parsed.name ? parsed.name : undefined,
+    };
   } catch {
     return undefined;
   }

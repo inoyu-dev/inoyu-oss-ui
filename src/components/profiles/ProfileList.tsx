@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { useTranslation } from 'next-i18next/pages'
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -14,8 +14,35 @@ import { Badge } from "@/components/ui/badge"
 import { Check, ChevronsUpDown, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { buildProfileSearchCondition } from "@/lib/profile-search"
+import { getAllSegments } from "@/services/client/SegmentService"
 
 const PAGE_SIZE = 50;
+
+function profileDisplayName(profile: Profile): string {
+  const firstName = typeof profile.properties.firstName === 'string' ? profile.properties.firstName.trim() : '';
+  const lastName = typeof profile.properties.lastName === 'string' ? profile.properties.lastName.trim() : '';
+  const fullName = `${firstName} ${lastName}`.trim();
+  if (fullName) {
+    return fullName;
+  }
+  if (typeof profile.properties.email === 'string' && profile.properties.email.trim()) {
+    return profile.properties.email;
+  }
+  return 'Anonymous visitor';
+}
+
+function formatUpdatedAt(value?: string): string {
+  if (!value) return 'N/A';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 interface Profile {
   itemId: string;
@@ -59,6 +86,7 @@ export const ProfileList: React.FC = () => {
   ])
   const [appliedConditions, setAppliedConditions] = useState<Condition[]>([])
   const [availableFields, setAvailableFields] = useState<string[]>(['itemId'])
+  const [segmentNames, setSegmentNames] = useState<Record<string, string>>({})
   const [offset, setOffset] = useState(0)
   const [totalSize, setTotalSize] = useState(0)
   const router = useRouter()
@@ -116,12 +144,25 @@ export const ProfileList: React.FC = () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15_000);
     void fetchProfiles(0, [], controller.signal);
+    void getAllSegments(0, 100)
+      .then((segments) => {
+        const names: Record<string, string> = {};
+        for (const segment of segments) {
+          if (segment.id) {
+            names[segment.id] = segment.name || segment.id;
+          }
+        }
+        setSegmentNames(names);
+      })
+      .catch(() => undefined);
     return () => {
       controller.abort();
       clearTimeout(timeoutId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only fetch
   }, []);
+
+  const segmentLabel = (segmentId: string) => segmentNames[segmentId] || segmentId;
 
   const handleSearch = () => {
     setAppliedConditions(searchConditions);
@@ -149,13 +190,38 @@ export const ProfileList: React.FC = () => {
     router.push(`/profiles/${itemId}`);
   };
 
-  if (loading) return <div data-testid="profiles-list">{t('Loading profiles...')}</div>
-  if (error) return <div data-testid="profiles-list">{t('Error')}: {error}</div>
+  if (loading) {
+    return (
+      <div className="space-y-6" data-testid="profiles-list">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Profiles')}</h1>
+          <p className="text-muted-foreground">{t('Search, review, and open customer profiles')}</p>
+        </div>
+        <p>{t('Loading profiles...')}</p>
+      </div>
+    )
+  }
+  if (error) {
+    return (
+      <div className="space-y-6" data-testid="profiles-list">
+        <div>
+          <h1 className="text-3xl font-bold">{t('Profiles')}</h1>
+          <p className="text-muted-foreground">{t('Search, review, and open customer profiles')}</p>
+        </div>
+        <p>{t('Error')}: {error}</p>
+      </div>
+    )
+  }
 
   return (
-    <Card className="w-full" data-testid="profiles-list">
-      <CardHeader>
-        <CardTitle>{t('Profiles')}</CardTitle>
+    <div className="space-y-6" data-testid="profiles-list">
+      <div>
+        <h1 className="text-3xl font-bold">{t('Profiles')}</h1>
+        <p className="text-muted-foreground">{t('Search, review, and open customer profiles')}</p>
+      </div>
+    <Card className="w-full">
+      <CardHeader className="sr-only">
+        <span>{t('Profiles')}</span>
       </CardHeader>
       <CardContent>
         <div className="mb-4">
@@ -237,6 +303,7 @@ export const ProfileList: React.FC = () => {
             <p>{t('No profiles found')}</p>
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <Table data-testid="profiles-table">
             <TableHeader>
               <TableRow>
@@ -274,8 +341,8 @@ export const ProfileList: React.FC = () => {
             <TableBody>
               {profiles.map(profile => (
                 <TableRow key={profile.itemId} data-testid={`profile-item-${profile.itemId}`}>
-                  <TableCell>{`${profile.properties.firstName} ${profile.properties.lastName}`}</TableCell>
-                  <TableCell>{profile.properties.email}</TableCell>
+                  <TableCell className="whitespace-nowrap">{profileDisplayName(profile)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{profile.properties.email || '—'}</TableCell>
                   <TableCell>
                     {profile.properties.engagementScore !== undefined ? (
                       <span className={`font-bold ${getEngagementScoreColor(profile.properties.engagementScore)}`}>
@@ -283,24 +350,24 @@ export const ProfileList: React.FC = () => {
                       </span>
                     ) : 'N/A'}
                   </TableCell>
-                  <TableCell>{profile.systemProperties.lastUpdated || 'N/A'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatUpdatedAt(profile.systemProperties?.lastUpdated)}</TableCell>
                   <TableCell>
                     {profile.properties.lifetimeValue !== undefined ? 
                       `$${profile.properties.lifetimeValue.toFixed(2)}` : 'N/A'}
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-nowrap items-center gap-1">
                       {profile.segments.slice(0, 2).map((segment, index) => (
-                        <Badge key={index} variant="secondary">{segment}</Badge>
+                        <Badge key={index} variant="secondary" className="whitespace-nowrap">{segmentLabel(segment)}</Badge>
                       ))}
                       {profile.segments.length > 2 && (
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger>
-                              <Badge variant="secondary">+{profile.segments.length - 2}</Badge>
+                              <Badge variant="secondary" className="whitespace-nowrap">+{profile.segments.length - 2}</Badge>
                             </TooltipTrigger>
                             <TooltipContent>
-                              <p>{profile.segments.slice(2).join(', ')}</p>
+                              <p>{profile.segments.slice(2).map(segmentLabel).join(', ')}</p>
                             </TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
@@ -314,11 +381,12 @@ export const ProfileList: React.FC = () => {
               ))}
             </TableBody>
           </Table>
+          </div>
         )}
         <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
           <span>
             {totalSize === 0
-              ? t('No profiles found')
+              ? t('0 profiles')
               : `${offset + 1}–${Math.min(offset + profiles.length, totalSize)} / ${totalSize}`}
           </span>
           <div className="flex gap-2">
@@ -342,13 +410,14 @@ export const ProfileList: React.FC = () => {
         </div>
       </CardContent>
     </Card>
+    </div>
   )
 }
 
 function getEngagementScoreColor(score: number): string {
   if (score >= 80) return 'text-success';
   if (score >= 60) return 'text-warning';
-  return 'text-destructive';
+  return 'text-muted-foreground';
 }
 
 export default ProfileList;

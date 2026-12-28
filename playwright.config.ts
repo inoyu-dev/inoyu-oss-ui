@@ -33,7 +33,7 @@ export default defineConfig({
     ...(process.env.CI ? [] : [{ name: 'webkit', use: { ...devices['Desktop Safari'] } }]),
   ],
 
-  webServer: {
+  webServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER === '1' ? undefined : {
     command: process.env.CI ? 'npx next start -p 3131' : 'npm run dev',
     url: 'http://localhost:3131',
     reuseExistingServer: !process.env.CI,

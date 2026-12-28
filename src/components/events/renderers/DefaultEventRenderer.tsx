@@ -2,22 +2,51 @@ import { UnomiEvent } from '@/services/client/UnomiClientService';
 import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '@/utils/dateTime';
 
+function compactEventLabel(value: unknown): string {
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    for (const key of ['pageName', 'name', 'title', 'itemId', 'dealName']) {
+      if (typeof record[key] === 'string' && record[key]) {
+        return record[key] as string;
+      }
+    }
+    const pageInfo = record.pageInfo;
+    if (pageInfo && typeof pageInfo === 'object' && typeof (pageInfo as Record<string, unknown>).pageName === 'string') {
+      return (pageInfo as Record<string, unknown>).pageName as string;
+    }
+  }
+  return '';
+}
+
+function formatEventType(eventType: string): string {
+  return eventType
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/^./, (char) => char.toUpperCase());
+}
+
 export function DefaultEventRenderer({ event, compact }: { event: UnomiEvent, compact: boolean }) {
   const { t } = useTranslation();
 
   if (compact) {
-    const { date, time, timezone } = formatDateTime(event.timeStamp);
+    const { date, time } = formatDateTime(event.timeStamp);
+    const subtitle =
+      compactEventLabel(event.target) ||
+      compactEventLabel(event.properties) ||
+      compactEventLabel(event.profileId) ||
+      t('No target item');
     return (
-      <div className="flex items-center space-x-2 p-2 bg-muted">
-        <div className="min-w-[100px] text-foreground">
-          <div className="text-[10px] font-medium">{date}</div>
-          <div className="text-[10px]">{time}</div>
-          <div className="text-[8px] text-muted-foreground">{timezone}</div>
+      <div className="flex items-center space-x-3 p-2">
+        <div className="min-w-[108px] text-foreground">
+          <div className="text-xs font-medium">{date}</div>
+          <div className="text-xs text-muted-foreground">{time}</div>
         </div>
-        <div className="flex-1">
-          <div className="text-xs font-medium text-foreground">{event.eventType}</div>
-          <span className="text-[10px] text-muted-foreground truncate">
-            {String(event.target?.itemId ?? '') || t('No target item')}
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-medium text-foreground">{formatEventType(event.eventType)}</div>
+          <span className="text-xs text-muted-foreground truncate">
+            {subtitle}
           </span>
         </div>
       </div>

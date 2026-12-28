@@ -4,7 +4,7 @@ import RegistryPage from '@/components/shared/RegistryPage';
 import SegmentList from '@/components/segments/SegmentList';
 
 const Segments: NextPage = () => (
-  <RegistryPage route="/segments" defaultComponent={SegmentList} title="Segments" />
+  <RegistryPage route="/segments" defaultComponent={SegmentList} />
 );
 
 export default Segments;

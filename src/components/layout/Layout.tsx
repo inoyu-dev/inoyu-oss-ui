@@ -20,7 +20,7 @@ const MainContent: React.FC<{ children: ReactNode }> = ({ children }) => {
       }}
     >
       <TopBar />
-      <main className="flex-1 overflow-x-hidden overflow-y-auto bg-background p-6" data-testid="main-content">
+      <main className="flex-1 overflow-x-hidden overflow-y-auto bg-background p-4" data-testid="main-content">
         <TenantStatusBanner />
         <ActiveTenantBanner />
         {children}

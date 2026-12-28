@@ -168,14 +168,14 @@ const SegmentList: React.FC = () => {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('Segments')}</CardTitle>
+            <CardTitle className="sr-only">{t('Segments')}</CardTitle>
             <SearchAndFilterBar
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
               filterEnabled={filterEnabled}
               onCycleFilter={cycleFilter}
               onRefresh={refresh}
-              searchPlaceholder={t('Search segments by name, description, or ID...')}
+              searchPlaceholder={t('Search segments')}
             />
           </div>
         </CardHeader>

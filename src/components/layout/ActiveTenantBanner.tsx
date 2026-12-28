@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next/pages';
 import { Building2, LogOut, Settings2 } from 'lucide-react';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useAdmin } from '@/hooks/useAdmin';
+import { adminTenantPreview } from '@/utils/entity-scope';
 
 interface ActiveTenantInfo {
   tenantId: string;
@@ -30,6 +31,16 @@ const ActiveTenantBanner: React.FC = () => {
   const [loaded, setLoaded] = useState(false);
   const [exiting, setExiting] = useState(false);
   const redirectedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const preview = adminTenantPreview();
+    if (!preview) {
+      return;
+    }
+    setActiveTenant({ tenantId: preview.tenantId, name: preview.name, source: 'context' });
+    setSupportsTenants(true);
+    setTenantAdminEnabled(true);
+  }, []);
 
   const loadActiveTenant = useCallback(async () => {
     try {
@@ -140,7 +151,15 @@ const ActiveTenantBanner: React.FC = () => {
     }
   };
 
-  if (flagsLoading || adminLoading || !featureFlags.tenantAdmin || !isAdmin) {
+  if ((flagsLoading || adminLoading) && !activeTenant?.tenantId) {
+    return null;
+  }
+
+  if (!flagsLoading && (!featureFlags.tenantAdmin || !isAdmin)) {
+    return null;
+  }
+
+  if (!adminLoading && !isAdmin) {
     return null;
   }
 

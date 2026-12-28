@@ -11,12 +11,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { useTranslation } from 'react-i18next';
 
 const REFRESH_INTERVALS = [
-  { value: '0', label: 'Manual' },
-  { value: '5000', label: '5 seconds' },
-  { value: '15000', label: '15 seconds' },
-  { value: '30000', label: '30 seconds' },
-  { value: '60000', label: '1 minute' },
-  { value: '300000', label: '5 minutes' }
+  { value: '0', label: 'Refresh manually' },
+  { value: '5000', label: 'Refresh every 5 seconds' },
+  { value: '15000', label: 'Refresh every 15 seconds' },
+  { value: '30000', label: 'Refresh every 30 seconds' },
+  { value: '60000', label: 'Refresh every minute' },
+  { value: '300000', label: 'Refresh every 5 minutes' }
 ];
 
 interface EventListProps {
@@ -76,7 +76,7 @@ export const EventList: React.FC<EventListProps> = ({
 
   return (
     <Card className="h-full flex flex-col">
-      <CardHeader className="flex flex-row items-center justify-between flex-shrink-0">
+      <CardHeader className="flex flex-row items-center justify-between flex-shrink-0 p-4 pb-2">
         <CardTitle className="flex items-center justify-between">
           <span>{title}</span>
           <div className="flex items-center space-x-2">
@@ -84,7 +84,7 @@ export const EventList: React.FC<EventListProps> = ({
               value={refreshInterval}
               onValueChange={(value) => setRefreshInterval(value)}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-[220px]">
                 <SelectValue placeholder={t('Select refresh interval')} />
               </SelectTrigger>
               <SelectContent>
@@ -101,18 +101,18 @@ export const EventList: React.FC<EventListProps> = ({
           </div>
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex-1 flex flex-col">
+      <CardContent className="flex-1 flex flex-col p-4 pt-0">
         {error ? (
           <Alert variant="destructive">
             <AlertTitle>{t('Error')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : (
-          <div className="space-y-1 flex-1 overflow-y-auto max-h-64">
+          <div className="space-y-1.5 flex-1 overflow-y-auto">
             {events.map((event) => (
               <Card
                 key={event.itemId}
-                className="p-2 cursor-pointer hover:bg-muted/50"
+                className="px-1 py-0.5 cursor-pointer border bg-card hover:bg-muted/40"
                 onClick={() => setSelectedEvent(event)}
               >
                 <EventRenderer event={event} compact />

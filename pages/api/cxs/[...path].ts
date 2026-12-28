@@ -3,7 +3,7 @@ import { DEFAULT_DEPLOYMENT_TYPE } from '@/config/env-defaults';
 import { getUnomiConfig, getAuthHeaders, getAuthCredentials, isUnomiV3, hasV3Credentials } from '@/lib/unomi-config';
 import { getDefaultFeatureFlags, DeploymentType } from '@/config/feature-flags';
 import { createHandler, APIError } from '@/lib/api-middleware';
-import { requireAuthIfSaaS } from '@/lib/api-auth';
+import { requireAuthIfSaaS, verifyApiAuth } from '@/lib/api-auth';
 import {
   assertCxsRequestIsolation,
   isUnomiSystemEndpoint,
@@ -29,6 +29,11 @@ export default createHandler({
     // Join the path segments to create the full path
     const fullPath = Array.isArray(path) ? path.join('/') : (path as string);
     const endpoint = `/cxs/${fullPath}`;
+    const queryIndex = req.url?.indexOf('?') ?? -1;
+    const incomingQuery = queryIndex >= 0 ? req.url!.slice(queryIndex + 1) : '';
+    const forwardedParams = new URLSearchParams(incomingQuery);
+    forwardedParams.delete('path');
+    const queryString = forwardedParams.toString() ? `?${forwardedParams.toString()}` : '';
 
     assertCxsRequestIsolation(req, endpoint);
 
@@ -49,6 +54,9 @@ export default createHandler({
     // Determine authentication based on endpoint type and V3 configuration
     const isSystemEndpoint = isUnomiSystemEndpoint(endpoint);
     const isPublicEndpoint = endpoint.includes('/context.json') || endpoint.includes('/eventcollector');
+    // Admin BFF calls with a session may bind profile IDs. Public trackers stay on the API key path.
+    const isAuthenticated = Boolean(verifyApiAuth(req, res));
+    const useTrustedContext = isPublicEndpoint && isAuthenticated;
 
     let auth: { username: string; password: string } | undefined;
 
@@ -65,13 +73,16 @@ export default createHandler({
       };
       headers['X-Unomi-Tenant-Id'] = 'system';
     } else if (isUnomiV3() && hasV3Credentials(req)) {
-      if (isPublicEndpoint) {
+      if (isPublicEndpoint && !useTrustedContext) {
         const authHeaders = await getAuthHeaders(endpoint, req);
         Object.assign(headers, authHeaders);
       } else {
-        const authCreds = await getAuthCredentials(endpoint, req);
+        const authCreds = await getAuthCredentials(endpoint, req, { trustedPublic: useTrustedContext });
         if (authCreds) {
           auth = authCreds;
+          if (useTrustedContext && config.tenantId) {
+            headers['X-Unomi-Tenant-Id'] = config.tenantId;
+          }
         } else if (config.tenantId) {
           throw new APIError(
             401,
@@ -92,7 +103,10 @@ export default createHandler({
       headers['X-Unomi-Tenant-Id'] = config.tenantId || 'system';
     }
 
-    if (mustUseTenantUnomiCredentials(endpoint) && !isPublicEndpoint && !auth) {
+    if (
+      ((mustUseTenantUnomiCredentials(endpoint) && !isPublicEndpoint) || useTrustedContext) &&
+      !auth
+    ) {
       throw new APIError(
         401,
         'Tenant Unomi credentials unavailable. Re-open CDP from SaaS (handoff) and retry.',
@@ -109,7 +123,7 @@ export default createHandler({
         timeout: number;
       } = {
         method: method ?? 'GET',
-        url: `${config.baseUrl}${endpoint}`,
+        url: `${config.baseUrl}${endpoint}${queryString}`,
         headers,
         // Prevent UI spinners from hanging forever when Unomi/auth misbehaves.
         timeout: 15_000,

@@ -7,7 +7,7 @@ const PropertyTypesPage: NextPage = () => (
   <RegistryPage
     route="/property-types"
     defaultComponent={PropertyTypeList}
-    className="container mx-auto py-6"
+    className="container mx-auto"
   />
 );
 
